@@ -32,7 +32,7 @@ main{max-width:1240px;grid-template-columns:minmax(340px,1fr) minmax(280px,365px
 .program-preview{padding:3px 0 10px;margin-bottom:12px;border-bottom:1px solid var(--line)}.program-preview>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.program-preview button{font-size:12px;padding:7px 10px;color:var(--ink)}.program-preview output{font-variant-numeric:tabular-nums;color:var(--lime);font-size:12px}.program-preview input{margin:6px 0 2px}.program-preview p{font-size:10px;color:var(--muted)}
 .regional-lab{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.regional-lab summary{cursor:pointer;font-size:14px;font-weight:600;padding:4px 0 10px}.regional-lab .lab-sliders{padding-top:6px}.regional-lab[open] .lab-sliders{animation:regionalFade .22s ease-out}@keyframes regionalFade{from{opacity:0}to{opacity:1}}
 </style></head>
-<body><header><strong>VYVU</strong><small>BODY LAB · v0.16</small></header><main>
+<body><header><strong>VYVU</strong><small>BODY LAB · v0.17</small></header><main>
 <section class="panel controls legacy-ui" hidden><div class="intro"><div class="eyebrow">Body engine</div><h1>Your body. Your timeline.</h1><p>Build a starting body, then explore how a plan could evolve.</p></div>
 <div><h2>Body</h2><div id="model" class="group"><button data-model="male" aria-pressed="true">Male</button><button data-model="female" aria-pressed="false">Female</button></div></div>
 <div><h2>View</h2><div id="view" class="group"><button data-view="normal" aria-pressed="true">Normal</button><button data-view="heat" aria-pressed="false">Activation</button></div></div>
@@ -411,10 +411,15 @@ function bakeMuscleAtlas(s,v,target,referenceMass){let N=atlasKeys.length,n=s.n,
  for(let pass=0;pass<3;pass++){for(let i=0;i<n;i++)for(let k=0;k<N;k++){let a=i*N+k,sum=0,near=hood[i];for(let q of near)sum+=w[q*N+k];tmp[a]=near.length?mix(w[a],sum/near.length,.32):w[a]}w.set(tmp)}
  s.atlasWeights=w;let grad=atlasGradient(v,s.faces),den=new Float64Array(N),dirs=new Float32Array(n*N*3),field=new Float32Array(v.length),area=new Float32Array(n);
  for(let i=0;i<n;i++){let a=i*3,g=V(grad[a],grad[a+1],grad[a+2]),normal=norm(g);area[i]=mag(g);for(let k=0;k<N;k++){let weight=w[i*N+k];if(weight<.0003)continue;let F=atlasFiber(s,i,k,v),out=norm(sub(normal,mul(F.axis,dot(normal,F.axis)*.85)));if(mag(out)<.01)out=normal;let q=(i*N+k)*3;dirs[q]=out.x*weight;dirs[q+1]=out.y*weight;dirs[q+2]=out.z*weight;den[k]+=Math.max(0,dot(g,out))*weight}}
- let shares=atlasShare.map((x,i)=>x*Math.exp(lab.distribution.muscle*(i>=9?.75:-.75))),shareTotal=shares.reduce((a,b)=>a+b,0),start=meshVolumeAt(v,null,s.faces),gain=Math.max(0,target-start);
+ let high=smoothstep(38,80,lab.display.muscle/Math.pow(profile.height/174,2)),highShare=[1.22,1.35,1.20,1.35,.66,1.50,1.48,1.24,1.35,.80,.90,.84,.73,.79];
+ let shares=atlasShare.map((x,i)=>x*mix(1,highShare[i],high)*Math.exp(lab.distribution.muscle*(i>=9?.75:-.75))),shareTotal=shares.reduce((a,b)=>a+b,0),start=meshVolumeAt(v,null,s.faces),gain=Math.max(0,target-start);
  for(let i=0;i<n;i++)for(let k=0;k<N;k++){let q=(i*N+k)*3,f=shares[k]/shareTotal/Math.max(.003,den[k]);for(let d=0;d<3;d++)field[i*3+d]+=dirs[q+d]*f;}
  // Smooth geometry field, then fit its integrated volume to the requested additional lean mass.
  let temp=new Float32Array(v.length);for(let pass=0;pass<3;pass++){for(let i=0;i<n;i++)for(let d=0;d<3;d++){let near=hood[i],sum=0;for(let q of near)sum+=field[q*3+d];temp[i*3+d]=near.length?mix(field[i*3+d],sum/near.length,.36):field[i*3+d]}field.set(temp)}
+ // At large gains, spread a portion over the continuous lean envelope rather
+ // than overinflating small attachment patches. Normalize by the volume derivative.
+ let broad=s.volumeField,broadDen=0,atlasDen=0;for(let i=0;i<v.length;i++){broadDen+=grad[i]*broad[i];atlasDen+=grad[i]*field[i]}
+ if(broadDen>1e-6&&atlasDen>1e-6){let mixBroad=high*.42,ratio=atlasDen/broadDen;for(let i=0;i<v.length;i++)field[i]=mix(field[i],broad[i]*ratio,mixBroad)}
  // Bound local expansion to avoid narrow spikes from smaller muscles; global fit remains explicit.
  let max=0;for(let i=0;i<n;i++)max=Math.max(max,Math.hypot(field[i*3],field[i*3+1],field[i*3+2]));let lam=gain>1e-7?fitVolume(v,field,s.faces,target,0,Math.min(.16,.19/Math.max(1,max))):0;
  for(let i=0;i<v.length;i++)v[i]+=field[i]*lam;
@@ -427,17 +432,17 @@ function recalibrateLeanEnvelope(s,v,target,sex){let n=s.n,delta=new Float32Arra
 }
 function cacheMuscleFields(s){let n=s.n,N=atlasKeys.length,records=s.atlasRecords=new Float32Array(n*4*9),an=s.anatomical,v=s.leanSurface||s.verts,w=s.atlasWeights;
  for(let i=0;i<n;i++){let a=i*3,rank=Array.from({length:N},(_,k)=>k).sort((a,b)=>w[i*N+b]-w[i*N+a]).slice(0,4),sum=rank.reduce((t,k)=>t+w[i*N+k],0),scale=1/Math.max(1,sum),fat=s.fatThickness[i]||0;
- for(let q=0;q<4;q++){let k=rank[q],weight=w[i*N+k]*scale;if(weight<.001)continue;let F=atlasFiber(s,i,k,v),r=(i*4+q)*9,radial=F.radial,radius=mag(radial),dir=norm(radial),visible=1-.70*smoothstep(.009,.085,fat),lim=F.base>=0?.085:.045;
+ for(let q=0;q<4;q++){let k=rank[q],weight=w[i*N+k]*scale;if(weight<.001)continue;let F=atlasFiber(s,i,k,v),r=(i*4+q)*9,radial=F.radial,radius=mag(radial),dir=norm(radial),visible=1-.70*smoothstep(.009,.085,fat),lim=F.base>=0?.125:.055;
  // Keep axial movement small at tendon endpoints; radial bulging follows a near-incompressible fibre proxy.
- let axial=mul(F.axis,-(F.u-F.c)*F.len*weight*visible*.46),rad=mul(dir,Math.min(radius,lim)*weight*visible);records[r]=k+1;records[r+1]=axial.x;records[r+2]=axial.y;records[r+3]=axial.z;records[r+4]=rad.x;records[r+5]=rad.y;records[r+6]=rad.z;records[r+7]=weight;records[r+8]=visible;}
+ let axial=mul(F.axis,-(F.u-F.c)*F.len*weight*visible*.68),rad=mul(dir,Math.min(radius,lim)*Math.min(1,weight*1.18)*visible);records[r]=k+1;records[r+1]=axial.x;records[r+2]=axial.y;records[r+3]=axial.z;records[r+4]=rad.x;records[r+5]=rad.y;records[r+6]=rad.z;records[r+7]=weight;records[r+8]=visible;}
  }
 }
 function muscleContraction(t){let result={};for(let side of [3,9]){let m=t.muscle[side],flex=cl(m.elbow/rad(130)),extend=1-flex,elev=cl(m.elevation/rad(170)),knee=cl(m.knee/rad(125)),load=cl(state.load/110),a=state.activation,act=k=>cl(a[k]||0)*(.65+.35*load),trunk=cl(Math.abs(t[1].R[5]),0,1),heel=cl(m.heel/rad(28));
- result[side]={biceps:.21*flex+.065*act("biceps")*flex,triceps:.19*extend*act("triceps")+.055*extend-.07*flex,deltoids:.04*elev+.16*elev*act("deltoids"),forearms:.04*flex+.12*act("forearms"),quads:.16*(1-knee)*act("quads")-.035*knee,hamstrings:.16*knee*act("hamstrings")+.045*knee,calves:.22*heel+.045*act("calves"),chest:.15*act("chest")*(1-.55*elev),lats:.14*act("lats")*(1-.50*elev),traps:.14*act("traps")*(.35+.65*elev),abs:.095*act("abs")*(.6+.4*trunk),obliques:.085*act("obliques"),glutes:.17*act("glutes")*(1-.49*knee),adductors:.10*act("adductors")};}return result}
+ result[side]={biceps:.30*flex+.105*act("biceps")*flex-.045*extend,triceps:.25*extend*act("triceps")+.075*extend-.115*flex,deltoids:.04*elev+.16*elev*act("deltoids"),forearms:.04*flex+.12*act("forearms"),quads:.16*(1-knee)*act("quads")-.035*knee,hamstrings:.16*knee*act("hamstrings")+.045*knee,calves:.22*heel+.045*act("calves"),chest:.15*act("chest")*(1-.55*elev),lats:.14*act("lats")*(1-.50*elev),traps:.14*act("traps")*(.35+.65*elev),abs:.095*act("abs")*(.6+.4*trunk),obliques:.085*act("obliques"),glutes:.17*act("glutes")*(1-.49*knee),adductors:.10*act("adductors")};}return result}
 function cacheSurfaceDetail(s){let data=s.surfaceDetail||(s.surfaceDetail=new Float32Array(s.n*4));for(let i=0;i<s.n;i++){let a=i*3,k=i*4;data[k]=s.anatomical[a];data[k+1]=s.anatomical[a+1];data[k+2]=s.anatomical[a+2];data[k+3]=s.fatThickness[i]||0;}if(renderer&&renderer.detail>=0){s.detailBuffer=s.detailBuffer||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,s.detailBuffer);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW)}}
 function drawSkin(p,frameDt=1/60){let t=performance.now();rebakeSkin(t);let s=skin,blend=s.morphFrom?cl((t-s.morphStart)/100):1,bind=blend<1&&s.morphJoints?s.boundJoints.map((j,i)=>mid(s.morphJoints[i],j,blend)):s.boundJoints,trans=makeSkinPose(p,bind),v=s.verts,n=s.norm,out=s.data;
 let oldV=blend<1?s.morphFrom:null,oldN=blend<1?s.morphNormals:null;materialCache.clear();
-const dqs=trans.map(dualFromBone),contract=muscleContraction(trans),mf=s.atlasRecords,contraction={3:atlasKeys.map(k=>contract[3][k]||0),9:atlasKeys.map(k=>contract[9][k]||0)};const bulges={3:contraction[3].map(q=>1/Math.sqrt(Math.max(.70,1-q))-1),9:contraction[9].map(q=>1/Math.sqrt(Math.max(.70,1-q))-1)},pumps=atlasKeys.map(k=>cl(state.pumps[k]||0)),detailMix=state.viewMix.skin+state.viewMix.studio;const cols=overlayColors(),fatMix=state.viewMix.fat,fatRamp=[[55,64,80],[90,110,141],[187,145,70],[242,198,106]];
+const dqs=trans.map(dualFromBone),contract=muscleContraction(trans),mf=s.atlasRecords,contraction={3:atlasKeys.map(k=>contract[3][k]||0),9:atlasKeys.map(k=>contract[9][k]||0)};const bulges={3:contraction[3].map(q=>1/Math.sqrt(Math.max(.58,1-q))-1),9:contraction[9].map(q=>1/Math.sqrt(Math.max(.58,1-q))-1)},pumps=atlasKeys.map(k=>cl(state.pumps[k]||0)),detailMix=state.viewMix.skin+state.viewMix.studio;const cols=overlayColors(),fatMix=state.viewMix.fat,fatRamp=[[55,64,80],[90,110,141],[187,145,70],[242,198,106]];
 for(let i=0;i<s.n;i++){let a=i*3,b=i*s.rigStride,o=i*10,x=oldV?mix(oldV[a],v[a],blend):v[a],y=oldV?mix(oldV[a+1],v[a+1],blend):v[a+1],z=oldV?mix(oldV[a+2],v[a+2],blend):v[a+2],nx=oldN?mix(oldN[a],n[a],blend):n[a],ny=oldN?mix(oldN[a+1],n[a+1],blend):n[a+1],nz=oldN?mix(oldN[a+2],n[a+2],blend):n[a+2],px=0,py=0,pz=0,rx=0,ry=0,rz=0;
 let side=s.anatomical[a]>=0?3:9,co=contraction[side],bu=bulges[side],pumpLevel=0;
 for(let q=0;q<4;q++){let k=(i*4+q)*9,id=mf[k]-1;if(id<0)continue;let shorten=co[id],pump=pumps[id],bulge=bu[id]+pump*.035; pumpLevel+=pump*mf[k+7];x+=mf[k+1]*shorten+mf[k+4]*bulge;y+=mf[k+2]*shorten+mf[k+5]*bulge;z+=mf[k+3]*shorten+mf[k+6]*bulge;}
@@ -546,7 +551,7 @@ s.joints=j;s.boundJoints=jNew;s.eye=eye;let headMin=[Infinity,Infinity,Infinity]
 const adiposeKeys=["abdomen","flanks","chest","back","glutes","thighs","calves","upperArms","forearms","faceNeck"];
 const adiposeMale=[.17,.11,.105,.10,.10,.235,.048,.09,.025,.017],adiposeFemale=[.12,.10,.135,.07,.135,.28,.045,.08,.017,.018];
 function smoothAdipose(s,field,passes=5,t=.42){let hood=getAdjacency(s).near,temp=new Float32Array(field.length);for(let pass=0;pass<passes;pass++){for(let i=0;i<s.n;i++)for(let d=0;d<3;d++){let near=hood[i],sum=0;for(let q of near)sum+=field[q*3+d];temp[i*3+d]=near.length?mix(field[i*3+d],sum/near.length,t):field[i*3+d]}field.set(temp)}return field}
-function bakeAdiposeAtlas(s,v,target,sex,h){let n=s.n,N=adiposeKeys.length,an=s.anatomical,j=s.boundJoints,w=new Float32Array(n*N),out=new Float32Array(n*3),deep=new Float32Array(n*3),field=new Float32Array(n*3),grad=atlasGradient(v,s.faces),den=new Float64Array(N),share=adiposeMale.map((x,i)=>mix(x,adiposeFemale[i],sex)*Math.exp(1.05*([lab.distribution.abdomen,lab.distribution.abdomen*.65,lab.distribution.chest,0,lab.distribution.glutes,lab.distribution.thighs,lab.distribution.thighs*.25,lab.distribution.arms,lab.distribution.arms*.7,0][i]))),sum=share.reduce((a,b)=>a+b,0),hood=getAdjacency(s).near,prior=s.adiposeField,extreme=smoothstep(36,92,lab.display.fat/(h*h)),priorIntegral=0;
+function bakeAdiposeAtlas(s,v,target,sex,h){let n=s.n,N=adiposeKeys.length,an=s.anatomical,j=s.boundJoints,w=new Float32Array(n*N),out=new Float32Array(n*3),deep=new Float32Array(n*3),field=new Float32Array(n*3),grad=atlasGradient(v,s.faces),den=new Float64Array(N),share=adiposeMale.map((x,i)=>mix(x,adiposeFemale[i],sex)*(1+(1-smoothstep(8,19,lab.display.muscle/(h*h)))*smoothstep(20,45,lab.display.fat/(h*h))*[-.16,-.08,-.10,-.04,.10,.30,.15,.28,.13,0][i])*Math.exp(1.05*([lab.distribution.abdomen,lab.distribution.abdomen*.65,lab.distribution.chest,0,lab.distribution.glutes,lab.distribution.thighs,lab.distribution.thighs*.25,lab.distribution.arms,lab.distribution.arms*.7,0][i]))),sum=share.reduce((a,b)=>a+b,0),hood=getAdjacency(s).near,prior=s.adiposeField,extreme=smoothstep(36,92,lab.display.fat/(h*h)),priorIntegral=0;
  for(let i=0;i<n;i++){let a=i*3,r=i*N,p=V(v[a],v[a+1],v[a+2]),x=Math.abs(an[a]),y=an[a+1],z=an[a+2],torso=0;
  for(let k=0;k<4;k++){let b=s.bi[i*4+k],weight=s.skinWeights[i*4+k],local=b>=9?b-6:b;if(!weight)continue;if(b<2){torso+=weight;continue}if(b===2){w[r+9]+=weight*atlasBell(y,1.47,.10)*(.30+.70*smoothstep(.02,.073,x));continue}if(![3,4,6,7].includes(local))continue;
  let A=j[b],B=j[b+1],axis=sub(B,A),u=cl(dot(sub(p,A),axis)/Math.max(.001,dot(axis,axis))),dv=norm(boneLine(p,A,B)),medial=smoothstep(.1,.9,-Math.sign(A.x)*dv.x),front=smoothstep(-.2,.55,dv.z);
@@ -577,13 +582,14 @@ function refreshAdiposeCompliance(s){for(let i=0;i<s.n;i++){let t=s.fatThickness
 function bakeGravityEnvelope(s){
  const v=s.verts,a=s.anatomical,n=s.n,f=s.faces,h=profile.height/174,age=ageFactor(),lax=cl(lab.laxity),sex=state.model;
  const d=s.gravityField||(s.gravityField=new Float32Array(n*3)),donor=new Float32Array(n*3),arm=s.armGravity||(s.armGravity=new Float32Array(n)),torsoGravity=s.torsoGravity||(s.torsoGravity=new Float32Array(n));
- const before=meshVolumeAt(v,null,f),original=v.slice();d.fill(0);arm.fill(0);torsoGravity.fill(0);
+ const before=meshVolumeAt(v,null,f),original=v.slice(),bellyFalls=new Float32Array(n),chestFalls=new Float32Array(n);d.fill(0);arm.fill(0);torsoGravity.fill(0);
  // Gravity is active even at rest. Skin slack is deliberately independent of tissue mass.
  const laxFactor=.40+.82*lax+.51*age;
+ const substantial=smoothstep(22,50,lab.display.fat/(h*h)),lowMuscle=1-smoothstep(8,20,lab.display.muscle/(h*h)),pendent=substantial*(.60+.40*lowMuscle);
  for(let i=0;i<n;i++){
   let q=i*3,x=Math.abs(a[q]),y=a[q+1],z=a[q+2],t=s.fatThickness[i]/h,soft=smoothstep(.006,.085,t),load=smoothstep(.025,.15,t),slack=laxFactor*(.10+soft*.90)*(.45+.55*smoothstep(.025,.09,t)),front=smoothstep(.015,.065,z),rear=smoothstep(.014,.067,-z),body=0,upperArm=0;
   for(let k=0;k<4;k++){let b=s.bi[i*4+k],w=s.skinWeights[i*4+k];if(b<2)body+=w;if(b===3||b===9)upperArm+=w}
-  const belly=body*front*atlasBell(x,0,.246)*atlasBell(y,1.060,.225)*(1-.45*smoothstep(1.135,1.24,y));
+  const belly=body*front*(1-smoothstep(.062,.23,x))*atlasBell(y,1.060,.225)*(1-.45*smoothstep(1.135,1.24,y));
   const chestAnchor=body*front*smoothstep(.008,.043,x)*atlasBell(x,.098,.143);
   const breast=chestAnchor*atlasBell(y,1.302,.178);
   const chestSupport=chestAnchor*atlasBell(y,1.315,.18);
@@ -591,11 +597,11 @@ function bakeGravityEnvelope(s){
   const back=body*rear*atlasBell(x,.12,.17)*Math.max(atlasBell(y,1.19,.115),.84*atlasBell(y,1.05,.115),.65*atlasBell(y,1.325,.105));
   // High manual laxity also represents residual skin redundancy after a loss of volume.
   let reserve=.041*smoothstep(.55,1,lax)*(1-smoothstep(.010,.11,t))*(.78+.22*age);
-  let bFall=belly*(1-.55*breast)*Math.min(.172,t*(.45+.80*load)*slack+reserve),cFall=breast*Math.min(.072+.014*sex,t*(.28+.46*load)*slack*(.85+.20*sex)+reserve*.64),gFall=glute*Math.min(.085,t*(.30+.51*load)*slack+reserve*.5),backFall=back*Math.min(.066,t*(.24+.45*load)*slack+reserve*.4);
+  let bFall=belly*(1-.55*breast)*Math.min(.188,t*(.45+.80*load)*slack+reserve+t*.55*pendent*soft),cFall=breast*Math.min(.086+.012*sex,t*(.28+.46*load)*slack*(.85+.20*sex)+reserve*.64+t*.17*pendent*soft),gFall=glute*Math.min(.085,t*(.30+.51*load)*slack+reserve*.5),backFall=back*Math.min(.066,t*(.24+.45*load)*slack+reserve*.4);
   // Smooth, local arm tissue sag between the shoulder and elbow. The posed correction
   // below keeps this settling direction in world gravity as the humerus rotates.
   let side=a[q]>=0?3:9,A=s.boundJoints[side],B=s.boundJoints[side+1],dx=B.x-A.x,dy=B.y-A.y,dz=B.z-A.z,u=cl(((v[q]-A.x)*dx+(v[q+1]-A.y)*dy+(v[q+2]-A.z)*dz)/Math.max(1e-6,dx*dx+dy*dy+dz*dz)),armMask=upperArm*atlasBell(u,.49,.49),armFall=armMask*Math.min(.049,t*(.44+.48*load)*slack+reserve*.65);
-  let fall=bFall+cFall+gFall+backFall+armFall;
+  bellyFalls[i]=bFall;chestFalls[i]=cFall;let fall=bFall+cFall+gFall+backFall+armFall;
   d[q+1]=-fall;
   // A dependent lobe spreads forwards/backwards below the main fullness; the attachment
   // above it draws inward. This creates an underside, not a uniformly enlarged cylinder.
@@ -612,7 +618,47 @@ function bakeGravityEnvelope(s){
   // Restrict it to radial components, away from the strongest folds.
   let preserve=(1-.65*cl((belly+breast+glute+back+armMask)))*(1-.88*chestSupport);donor[q]=s.subcutaneousOffset[q]*preserve;donor[q+2]=s.subcutaneousOffset[q+2]*preserve;
  }
+ // Round dependent lobes in anatomical cross sections. This holds top/lower
+ // attachment depths while creating a broad convex crest and curved underside.
+ // Sample the actual pre-gravity surface rather than hard-code breast or belly sizes.
+ const lobes=[{lo:.85,hi:1.225,center:1.06,width:.245,kind:0},{lo:1.151,hi:1.425,center:1.29,width:.18,kind:1}],K=18;
+ for(let lobe of lobes){
+  const top=new Float32Array(K),bottom=new Float32Array(K),midZ=new Float32Array(K),midT=new Float32Array(K),tw=new Float32Array(K),bw=new Float32Array(K),mw=new Float32Array(K);
+  const xStep=.25/(K-1),sampleMask=(y,c,w)=>Math.max(0,1-Math.abs(y-c)/w)**2,span=lobe.hi-lobe.lo;
+  for(let i=0;i<n;i++){let q=i*3,x=Math.abs(a[q]),y=a[q+1];if(s.dominant[i]>1||a[q+2]<.032||x>.27||y<lobe.lo-.07||y>lobe.hi+.07)continue;let xx=cl(x/xStep,0,K-1),ix=Math.floor(xx),frac=xx-ix;let wt=sampleMask(y,lobe.hi,.074),wb=sampleMask(y,lobe.lo,.074),wm=sampleMask(y,lobe.center,.115),z=original[q+2];for(let [k,w] of [[ix,1-frac],[Math.min(K-1,ix+1),frac]]){if(w<.0001)continue;top[k]+=z*w*wt;tw[k]+=w*wt;bottom[k]+=z*w*wb;bw[k]+=w*wb;midZ[k]+=z*w*wm;midT[k]+=s.fatThickness[i]/h*w*wm;mw[k]+=w*wm}}
+  const interp=(values,weights,x)=>{let p=cl(x/xStep,0,K-1),ix=Math.floor(p),sum=0,w=0;for(let k=Math.max(0,ix-2);k<=Math.min(K-1,ix+3);k++){if(weights[k]<.015)continue;let a=1/(1+(k-p)*(k-p));sum+=a*values[k]/weights[k];w+=a}return w>0?sum/w:NaN};
+  for(let i=0;i<n;i++){let q=i*3,x=Math.abs(a[q]),y=a[q+1],z=a[q+2],t=s.fatThickness[i]/h;if(s.dominant[i]>1||z<.025||x>.245||y<=lobe.lo||y>=lobe.hi||t<.012)continue;
+   const u=cl((lobe.hi-y)/span),bell=Math.sin(Math.PI*u),front=smoothstep(.025,.075,z),lateral=lobe.kind?atlasBell(x,.094,.145)*smoothstep(.015,.043,x):(1-smoothstep(.062,.23,x));
+   const tZ=interp(top,tw,x),bZ=interp(bottom,bw,x),mZ=interp(midZ,mw,x),avgT=interp(midT,mw,x);if(!Number.isFinite(tZ+bZ+mZ+avgT))continue;
+   // Cross-section is a smooth asymmetric lobe: fullness at the center, receding into the lower attachment.
+   const baseline=mix(tZ,bZ,u),midline=mix(tZ,bZ,cl((lobe.hi-lobe.center)/span)),amp=cl(mZ-midline,Math.min(.035,avgT*(lobe.kind?.37:.26)),Math.min(.20,avgT*1.35)),round=baseline+amp*Math.pow(bell,.82);
+   let strength=front*lateral*smoothstep(.015,.075,t)*(.42+.38*substantial)*smoothstep(0,.18,u)*(1-smoothstep(.82,1,u));
+   let zGoal=round+d[q+2]*.48,correction=cl(zGoal-(original[q+2]+d[q+2]),lobe.kind?-.022:-.044,.035)*strength;
+   d[q+2]+=correction;
+   // A thick chest needs a distinct lower crest even when the upper abdomen
+   // already projects farther forward. Blend into a soft inframammary attachment.
+   if(lobe.kind){
+    let heavy=smoothstep(.036,.085,avgT)*(.40+.60*lowMuscle)*substantial;
+    let crest=smoothstep(1.197,1.245,y)*(1-smoothstep(1.286,1.381,y)),crease=atlasBell(y,1.183,.062);
+    let broadSide=smoothstep(.012,.049,x)*(1-smoothstep(.116,.212,x));
+    d[q+2]+=front*broadSide*heavy*(1-.27*sex)*(Math.min(.071,avgT*.98)*(1+.20*smoothstep(0,8,lab.display.belly))*crest-Math.min(.021,avgT*.26)*crease);
+   }
+   // Uniform droop amplitude along each cross section avoids a spike where the
+   // local per-vertex thickness happens to peak. The lower arc can turn back up
+   // into its attachment, giving a continuous rounded underside.
+   let drop=lobe.kind?Math.min(.107,avgT*(.72+.64*substantial)*(.76+.44*lax+.32*age)):Math.min(.185,avgT*(1.08+.66*substantial)*(.82+.50*lax+.35*age));
+   let target=drop*bell*bell*lateral*front,prior=lobe.kind?chestFalls[i]:bellyFalls[i],blendFall=smoothstep(.035,.09,avgT)*(.34+.48*substantial)*front;
+   let dy=(prior-target)*blendFall;d[q+1]+=dy;torsoGravity[i]=Math.max(0,torsoGravity[i]-dy);
+  }
+ }
  smoothAdipose(s,d,4,.34);
+ // Local curvature relaxation removes sharp wedge/shelf profiles without increasing
+ // vertex count. Preserve the surrounding skeleton and only smooth the thick front shell.
+ const shapeWork=new Float32Array(n*3),shapeNext=new Float32Array(n*3),shapeMask=new Float32Array(n),adj=getAdjacency(s).near;
+ for(let i=0;i<n;i++){let q=i*3,x=Math.abs(a[q]),y=a[q+1],z=a[q+2],t=s.fatThickness[i]/h;shapeMask[i]=s.dominant[i]<2?smoothstep(.012,.065,t)*smoothstep(.025,.075,z)*(1-smoothstep(.17,.242,x))*smoothstep(.85,.97,y)*(1-smoothstep(1.39,1.46,y)):0;for(let k=0;k<3;k++)shapeWork[q+k]=original[q+k]+d[q+k]}
+ for(let pass=0;pass<8;pass++){shapeNext.set(shapeWork);for(let i=0;i<n;i++){let q=i*3,m=shapeMask[i];if(m<.01||!adj[i].length)continue;for(let k=1;k<3;k++){let sum=0;for(let j of adj[i])sum+=shapeWork[j*3+k];shapeNext[q+k]=mix(shapeWork[q+k],sum/adj[i].length,.48*m)}}shapeWork.set(shapeNext)}
+ for(let i=0;i<n;i++){let q=i*3,m=shapeMask[i];if(m<.01)continue;let limit=Math.min(.022,s.fatThickness[i]/h*.28);for(let k=1;k<3;k++)d[q+k]+=cl(shapeWork[q+k]-(original[q+k]+d[q+k]),-limit,limit)}
+
  // Smooth the arm gravity weights with the same graph so transitions at the axilla remain continuous.
  let hood=getAdjacency(s).near,tmp=new Float32Array(n);
  for(let arr of [arm,torsoGravity])for(let pass=0;pass<4;pass++){for(let i=0;i<n;i++){let sum=0;for(let j of hood[i])sum+=arr[j];tmp[i]=hood[i].length?mix(arr[i],sum/hood[i].length,.34):arr[i]}arr.set(tmp)}
