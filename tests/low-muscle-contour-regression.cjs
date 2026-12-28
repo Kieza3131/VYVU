@@ -40,7 +40,8 @@ function underside(){
  let x=Math.abs((a[q]+a[r]+a[t])/3),y=(a[q+1]+a[r+1]+a[t+1])/3,z=(a[q+2]+a[r+2]+a[t+2])/3;
  if(z<.045||x>.17||y<region[0]||y>region[1]||S.dominant[f[i]]>1||S.dominant[f[i+1]]>1||S.dominant[f[i+2]]>1)continue;
  let ux=verts[r]-verts[q],uy=verts[r+1]-verts[q+1],uz=verts[r+2]-verts[q+2],vx=verts[t]-verts[q],vy=verts[t+1]-verts[q+1],vz=verts[t+2]-verts[q+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,area=Math.hypot(nx,ny,nz);
- total+=area;if(ny<-.35*area&&nz>-.3*area)down+=area;
+ total+=area;// Include inward-facing undersides: a genuine returning fold can face down AND back.
+ if(ny<-.35*area)down+=area;
  }
  return +(down/total).toFixed(4)
  }
