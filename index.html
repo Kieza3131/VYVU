@@ -32,7 +32,7 @@ main{max-width:1240px;grid-template-columns:minmax(340px,1fr) minmax(280px,365px
 .program-preview{padding:3px 0 10px;margin-bottom:12px;border-bottom:1px solid var(--line)}.program-preview>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.program-preview button{font-size:12px;padding:7px 10px;color:var(--ink)}.program-preview output{font-variant-numeric:tabular-nums;color:var(--lime);font-size:12px}.program-preview input{margin:6px 0 2px}.program-preview p{font-size:10px;color:var(--muted)}
 .regional-lab{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.regional-lab summary{cursor:pointer;font-size:14px;font-weight:600;padding:4px 0 10px}.regional-lab .lab-sliders{padding-top:6px}.regional-lab[open] .lab-sliders{animation:regionalFade .22s ease-out}@keyframes regionalFade{from{opacity:0}to{opacity:1}}
 </style></head>
-<body><header><strong>VYVU</strong><small>BODY LAB · v0.17</small></header><main>
+<body><header><strong>VYVU</strong><small>BODY LAB · v0.18</small></header><main>
 <section class="panel controls legacy-ui" hidden><div class="intro"><div class="eyebrow">Body engine</div><h1>Your body. Your timeline.</h1><p>Build a starting body, then explore how a plan could evolve.</p></div>
 <div><h2>Body</h2><div id="model" class="group"><button data-model="male" aria-pressed="true">Male</button><button data-model="female" aria-pressed="false">Female</button></div></div>
 <div><h2>View</h2><div id="view" class="group"><button data-view="normal" aria-pressed="true">Normal</button><button data-view="heat" aria-pressed="false">Activation</button></div></div>
@@ -256,7 +256,42 @@ function pick3D(x,y){if(!projected)return;let {sx,sy,h,c,s}=projected,best=-Infi
 const humanSource=window.VYVU_HUMAN;
 let skin=null;
 function decodeArray(s,Type){let str=atob(s),bytes=new Uint8Array(str.length);for(let i=0;i<str.length;i++)bytes[i]=str.charCodeAt(i);return new Type(bytes.buffer)}
-function loadSkin(){if(!humanSource||(!renderer&&!ctx))return null;const a=humanSource,n=a.n,faces=decodeArray(a.faces,Uint16Array),s={n,faces,male:decodeArray(a.male,Int16Array),female:decodeArray(a.female,Int16Array),bust:decodeArray(a.chest,Int16Array),bi:decodeArray(a.bi,Uint8Array),bw:decodeArray(a.bw,Uint8Array),verts:new Float32Array(n*3),norm:new Float32Array(n*3),data:new Float32Array(n*10),region:new Array(n),dominant:new Uint8Array(n),skinWeights:new Float32Array(n*4),joints:[],boundJoints:[],eye:[],meshBuffer:renderer?gl.createBuffer():null,indexBuffer:renderer?gl.createBuffer():null,lastKey:"",lastBake:-1000,headBounds:null};
+// Refine shared edges once in deforming regions. All incident triangles
+// receive the same midpoint, so the skin stays watertight and the rig is stable.
+function refineAnatomicalMesh(a){
+ const baseN=a.n,baseFaces=decodeArray(a.faces,Uint16Array),male=decodeArray(a.male,Int16Array),female=decodeArray(a.female,Int16Array),bust=decodeArray(a.chest,Int16Array),bi=decodeArray(a.bi,Uint8Array),bw=decodeArray(a.bw,Uint8Array);
+ const edgeMap=new Map(),parents=[],triangles=[];
+ function midpoint(i,j){
+  let lo=Math.min(i,j),hi=Math.max(i,j),key=lo*baseN+hi;if(edgeMap.has(key))return edgeMap.get(key);
+  let x=Math.abs((male[lo*3]+male[hi*3]+female[lo*3]+female[hi*3])/40000),y=(male[lo*3+1]+male[hi*3+1]+female[lo*3+1]+female[hi*3+1])/40000,z=(male[lo*3+2]+male[hi*3+2]+female[lo*3+2]+female[hi*3+2])/40000;
+  const torso=z>.035&&((x<.195&&y>.82&&y<1.21)||(x<.172&&y>1.15&&y<1.405));
+  // This first stage refines only the anterior dependent-tissue patches.
+  // Preserve shoulder, hip and knee tessellation until their own contact upgrade.
+  let len=Math.max(Math.hypot(male[lo*3]-male[hi*3],male[lo*3+1]-male[hi*3+1],male[lo*3+2]-male[hi*3+2]),Math.hypot(female[lo*3]-female[hi*3],female[lo*3+1]-female[hi*3+1],female[lo*3+2]-female[hi*3+2]))/10000;
+  let id=-1;if(torso&&len>.017){id=baseN+parents.length;parents.push([lo,hi])}
+  edgeMap.set(key,id);return id;
+ }
+ function tri(a,b,c){triangles.push(a,b,c)}
+ // Each mask is a conforming 1-to-2/3/4 split, preserving original winding.
+ for(let k=0;k<baseFaces.length;k+=3){
+  let a=baseFaces[k],b=baseFaces[k+1],c=baseFaces[k+2],ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a),mask=(ab>=0?1:0)|(bc>=0?2:0)|(ca>=0?4:0);
+  if(mask===0)tri(a,b,c);
+  if(mask===1){tri(a,ab,c);tri(ab,b,c)}
+  if(mask===2){tri(b,bc,a);tri(bc,c,a)}
+  if(mask===4){tri(c,ca,b);tri(ca,a,b)}
+  if(mask===3){tri(b,bc,ab);tri(a,ab,c);tri(ab,bc,c)}
+  if(mask===6){tri(c,ca,bc);tri(b,bc,a);tri(bc,ca,a)}
+  if(mask===5){tri(a,ab,ca);tri(c,ca,b);tri(ca,ab,b)}
+  if(mask===7){tri(a,ab,ca);tri(ab,b,bc);tri(ca,bc,c);tri(ab,bc,ca)}
+ }
+ let n=baseN+parents.length;
+ function expand(src){let dst=new Float32Array(n*3);dst.set(src);parents.forEach(([a,b],i)=>{for(let d=0;d<3;d++)dst[(baseN+i)*3+d]=(src[a*3+d]+src[b*3+d])*.5});return dst}
+ let ids=new Uint8Array(n*4),weights=new Float32Array(n*4);ids.set(bi);weights.set(bw);
+ parents.forEach(([a,b],i)=>{let all=new Map();for(let p of [a,b])for(let j=0;j<4;j++){let k=bi[p*4+j],w=bw[p*4+j]*.5;all.set(k,(all.get(k)||0)+w)}let top=[...all].sort((a,b)=>b[1]-a[1]).slice(0,4);top.forEach(([k,w],j)=>{ids[(baseN+i)*4+j]=k;weights[(baseN+i)*4+j]=w})});
+ const coarseNear=Array.from({length:baseN},()=>new Set());for(let k=0;k<baseFaces.length;k+=3){let a=baseFaces[k],b=baseFaces[k+1],c=baseFaces[k+2];coarseNear[a].add(b).add(c);coarseNear[b].add(a).add(c);coarseNear[c].add(a).add(b)}
+ return {n,baseN,baseFaces,coarseNear:coarseNear.map(x=>[...x]),baseFaceCount:baseFaces.length/3,parents,faces:new Uint16Array(triangles),male:expand(male),female:expand(female),bust:expand(bust),bi:ids,bw:weights,expand};
+}
+function loadSkin(){if(!humanSource||(!renderer&&!ctx))return null;const a=refineAnatomicalMesh(humanSource),{n,faces}=a,s={...a,verts:new Float32Array(n*3),norm:new Float32Array(n*3),data:new Float32Array(n*10),region:new Array(n),dominant:new Uint8Array(n),skinWeights:new Float32Array(n*4),joints:[],boundJoints:[],eye:[],meshBuffer:renderer?gl.createBuffer():null,indexBuffer:renderer?gl.createBuffer():null,lastKey:"",lastBake:-1000,headBounds:null};
 for(let i=0;i<n;i++){let max=-1,sum=0;for(let j=0;j<4;j++){let w=s.bw[i*4+j];sum+=w;if(w>max){max=w;s.dominant[i]=s.bi[i*4+j]}}for(let j=0;j<4;j++)s.skinWeights[i*4+j]=s.bw[i*4+j]/Math.max(1,sum)}
 if(renderer){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,s.indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,faces,gl.STATIC_DRAW)}return s}
 skin=loadSkin();
@@ -339,8 +374,8 @@ const surfaceKeys=[...keys,"head","neck","hips","hands","feet"],surfaceIndex=Obj
 function cacheRegionMap(s){let hood=getAdjacency(s).near,ids=s.mapRegion||(s.mapRegion=new Uint8Array(s.n*2)),weights=s.mapWeight||(s.mapWeight=new Float32Array(s.n));for(let i=0;i<s.n;i++){let r=surfaceIndex[s.region[i]]??0,counts={};for(let j of hood[i]){let k=surfaceIndex[s.region[j]]??r;if(k!==r)counts[k]=(counts[k]||0)+1}let alt=r,c=0;for(let k in counts)if(counts[k]>c){alt=+k;c=counts[k]}ids[i*2]=r;ids[i*2+1]=alt;weights[i]=c/(hood[i].length+2)*.65}}
 function overlayColors(){let mix=state.viewMix,studio=[129,151,138],skin=state.toneRGB;return surfaceKeys.map(k=>{let m=musclePalette[k]||studio,e=heatColor(state.activation[k]||0);return studio.map((v,i)=>(v*(mix.studio+mix.fat)+skin[i]*mix.skin+m[i]*mix.muscle+e[i]*mix.energy)/255)})}
 function rebakePoseWeights(s){
- const N=24,K=8,hood=getAdjacency(s).near,an=s.anatomical,j=s.boundJoints,orig=new Float32Array(s.n*N),tmp=new Float32Array(orig.length),mask=s.shoulderCorrect||(s.shoulderCorrect=new Float32Array(s.n)),mob=s.jointMobility||(s.jointMobility=new Float32Array(s.n)),active=[],widths={3:[],9:[]};
- for(let i=0;i<s.n;i++){let a=i*3,b=i*4,r=i*N,side=an[a]>=0?3:9,clav=side===3?15:16,scap=side===3?20:21,x=Math.abs(an[a]),y=an[a+1],z=an[a+2],A=j[side],B=j[side+1],C=j[side+2],p=V(s.verts[a],s.verts[a+1],s.verts[a+2]),axis=sub(B,A),u=dot(sub(p,A),axis)/Math.max(1e-7,dot(axis,axis)),radial=mag(boneLine(p,A,B));
+ const N=24,K=8,hood=s.coarseNear,an=s.anatomical,j=s.boundJoints,orig=new Float32Array(s.n*N),tmp=new Float32Array(orig.length),mask=s.shoulderCorrect||(s.shoulderCorrect=new Float32Array(s.n)),mob=s.jointMobility||(s.jointMobility=new Float32Array(s.n)),active=[],widths={3:[],9:[]};
+ for(let i=0;i<s.baseN;i++){let a=i*3,b=i*4,r=i*N,side=an[a]>=0?3:9,clav=side===3?15:16,scap=side===3?20:21,x=Math.abs(an[a]),y=an[a+1],z=an[a+2],A=j[side],B=j[side+1],C=j[side+2],p=V(s.verts[a],s.verts[a+1],s.verts[a+2]),axis=sub(B,A),u=dot(sub(p,A),axis)/Math.max(1e-7,dot(axis,axis)),radial=mag(boneLine(p,A,B));
   for(let k=0;k<4;k++)orig[r+s.bi[b+k]]+=s.skinWeights[b+k];
   let arm=orig[r+side],fore=orig[r+side+1],hand=orig[r+side+2],body=orig[r]+orig[r+1],head=orig[r+2];
   if(arm>.55&&u>.20&&u<.76)widths[side].push(radial);
@@ -356,6 +391,11 @@ function rebakePoseWeights(s){
   // Proximal humerus and chest transfer through clavicle/scapula; distal shaft remains rigid.
   let share=shoulder*.66;for(let k of [0,1,17,18]){let v=orig[r+k]*share;orig[r+k]-=v;let rear=smoothstep(.02,-.08,z);orig[r+clav]+=v*(1-rear);orig[r+scap]+=v*rear}
   let proximal=arm*nearArm*.42;orig[r+side]-=proximal;orig[r+clav]+=proximal*.68;orig[r+scap]+=proximal*.32;
+  // Thick chest lobes are independently suspended from the rib cage.
+  // Avoid dragging them with a raised humerus; taper into the axilla.
+  if(s.dominant[i]<2){let chest=smoothstep(.035,.095,s.fatThickness[i]||0)*smoothstep(1.13,1.22,y)*(1-smoothstep(1.34,1.45,y))*smoothstep(.015,.065,z)*(1-smoothstep(.15,.24,x))*.82;
+   if(chest>0){let donor=0;for(let k=0;k<N;k++)if(k!==18){let d=orig[r+k]*chest;orig[r+k]-=d;donor+=d}orig[r+18]+=donor}
+  }
   // Forearm shaft has an articulated twist anchor, preserving wrist influence.
   let fu=cl(dot(sub(p,B),sub(C,B))/Math.max(.001,dot(sub(C,B),sub(C,B)))),fw=fore*smoothstep(.20,.80,fu)*.70;orig[r+side+1]-=fw;orig[r+(side===3?22:23)]+=fw;
  }
@@ -363,10 +403,12 @@ function rebakePoseWeights(s){
  // Diffuse weight transitions over actual connected topology (not near-space vertices).
  for(let pass=0;pass<12;pass++){tmp.set(orig);for(let i of active){let r=i*N,near=hood[i],t=mob[i]*.48;for(let k=0;k<N;k++){let avg=0;for(let z of near)avg+=orig[z*N+k];tmp[r+k]=near.length?mix(orig[r+k],avg/near.length,t):orig[r+k]}}orig.set(tmp)}
  let ids=s.rigBi=new Uint8Array(s.n*K),weights=s.rigW=new Float32Array(s.n*K);
- for(let i=0;i<s.n;i++){let r=i*N,idx=Array.from({length:N},(_,k)=>k).sort((a,b)=>orig[r+b]-orig[r+a]),total=0;for(let k=0;k<K;k++)total+=Math.max(0,orig[r+idx[k]]);for(let k=0;k<K;k++){ids[i*K+k]=idx[k];weights[i*K+k]=Math.max(0,orig[r+idx[k]])/Math.max(.00001,total)}}
+ for(let i=0;i<s.baseN;i++){let r=i*N,idx=Array.from({length:N},(_,k)=>k).sort((a,b)=>orig[r+b]-orig[r+a]),total=0;for(let k=0;k<K;k++)total+=Math.max(0,orig[r+idx[k]]);for(let k=0;k<K;k++){ids[i*K+k]=idx[k];weights[i*K+k]=Math.max(0,orig[r+idx[k]])/Math.max(.00001,total)}}
  s.rigStride=K;s.shoulderActive=active;
+ s.parents.forEach(([a,b],i)=>{let p=s.baseN+i;mask[p]=(mask[a]+mask[b])*.5;mob[p]=(mob[a]+mob[b])*.5});
+
  // Build actual mesh-edge constraints from the current neutral tissue envelope.
- let pair=[], seen=new Set(),v=s.verts;for(let k=0;k<s.faces.length;k+=3)for(let z=0;z<3;z++){let a=s.faces[k+z],b=s.faces[k+(z+1)%3];if(a>b)[a,b]=[b,a];let key=a*s.n+b;if(seen.has(key))continue;seen.add(key);let wa=mob[a],wb=mob[b];if(Math.max(wa,wb)<.01)continue;let x=a*3,y=b*3,L=Math.hypot(v[x]-v[y],v[x+1]-v[y+1],v[x+2]-v[y+2]);if(L<.00055)continue;pair.push(a,b,L,wa,wb)}
+ let pair=[], seen=new Set(),v=s.verts;for(let k=0;k<s.baseFaces.length;k+=3)for(let z=0;z<3;z++){let a=s.baseFaces[k+z],b=s.baseFaces[k+(z+1)%3];if(a>b)[a,b]=[b,a];let key=a*s.n+b;if(seen.has(key))continue;seen.add(key);let wa=mob[a],wb=mob[b];if(Math.max(wa,wb)<.01)continue;let x=a*3,y=b*3,L=Math.hypot(v[x]-v[y],v[x+1]-v[y+1],v[x+2]-v[y+2]);if(L<.00055)continue;pair.push(a,b,L,wa,wb)}
  s.strainEdges=new Float32Array(pair);
 }
 function correctShoulderSurface(s,trans){
@@ -443,7 +485,7 @@ function cacheSurfaceDetail(s){let data=s.surfaceDetail||(s.surfaceDetail=new Fl
 function drawSkin(p,frameDt=1/60){let t=performance.now();rebakeSkin(t);let s=skin,blend=s.morphFrom?cl((t-s.morphStart)/100):1,bind=blend<1&&s.morphJoints?s.boundJoints.map((j,i)=>mid(s.morphJoints[i],j,blend)):s.boundJoints,trans=makeSkinPose(p,bind),v=s.verts,n=s.norm,out=s.data;
 let oldV=blend<1?s.morphFrom:null,oldN=blend<1?s.morphNormals:null;materialCache.clear();
 const dqs=trans.map(dualFromBone),contract=muscleContraction(trans),mf=s.atlasRecords,contraction={3:atlasKeys.map(k=>contract[3][k]||0),9:atlasKeys.map(k=>contract[9][k]||0)};const bulges={3:contraction[3].map(q=>1/Math.sqrt(Math.max(.58,1-q))-1),9:contraction[9].map(q=>1/Math.sqrt(Math.max(.58,1-q))-1)},pumps=atlasKeys.map(k=>cl(state.pumps[k]||0)),detailMix=state.viewMix.skin+state.viewMix.studio;const cols=overlayColors(),fatMix=state.viewMix.fat,fatRamp=[[55,64,80],[90,110,141],[187,145,70],[242,198,106]];
-for(let i=0;i<s.n;i++){let a=i*3,b=i*s.rigStride,o=i*10,x=oldV?mix(oldV[a],v[a],blend):v[a],y=oldV?mix(oldV[a+1],v[a+1],blend):v[a+1],z=oldV?mix(oldV[a+2],v[a+2],blend):v[a+2],nx=oldN?mix(oldN[a],n[a],blend):n[a],ny=oldN?mix(oldN[a+1],n[a+1],blend):n[a+1],nz=oldN?mix(oldN[a+2],n[a+2],blend):n[a+2],px=0,py=0,pz=0,rx=0,ry=0,rz=0;
+for(let i=0;i<s.baseN;i++){let a=i*3,b=i*s.rigStride,o=i*10,x=oldV?mix(oldV[a],v[a],blend):v[a],y=oldV?mix(oldV[a+1],v[a+1],blend):v[a+1],z=oldV?mix(oldV[a+2],v[a+2],blend):v[a+2],nx=oldN?mix(oldN[a],n[a],blend):n[a],ny=oldN?mix(oldN[a+1],n[a+1],blend):n[a+1],nz=oldN?mix(oldN[a+2],n[a+2],blend):n[a+2],px=0,py=0,pz=0,rx=0,ry=0,rz=0;
 let side=s.anatomical[a]>=0?3:9,co=contraction[side],bu=bulges[side],pumpLevel=0;
 for(let q=0;q<4;q++){let k=(i*4+q)*9,id=mf[k]-1;if(id<0)continue;let shorten=co[id],pump=pumps[id],bulge=bu[id]+pump*.035; pumpLevel+=pump*mf[k+7];x+=mf[k+1]*shorten+mf[k+4]*bulge;y+=mf[k+2]*shorten+mf[k+5]*bulge;z+=mf[k+3]*shorten+mf[k+6]*bulge;}
 let qx=0,qy=0,qz=0,qw=0,dxq=0,dyq=0,dzq=0,dwq=0,ref=null;
@@ -458,7 +500,28 @@ let viewWeight=state.viewMix.muscle+state.viewMix.energy;if(viewWeight>.001){let
 // Matte modesty surface for the pelvis, without changing body shape.
 let garment=smoothstep(.76,.82,y)*(1-smoothstep(.98,1.025,y));if(y<.80&&Math.abs(x)>.25)garment=0;let cloth=garment*(.13+.22*(state.viewMix.studio+state.viewMix.skin));
 out[o]=px;out[o+1]=py;out[o+2]=pz;out[o+3]=rx;out[o+4]=ry;out[o+5]=rz;out[o+6]=c[0]*(1-cloth);out[o+7]=c[1]*(1-cloth);out[o+8]=c[2]*(1-cloth);out[o+9]=cl(pumpLevel)}
-correctShoulderSurface(s,trans);rebuildPoseNormals(s);stepExerciseTissue(s,frameDt);applyExerciseTissue(s);applySpin(s);applyTouches(s);
+correctShoulderSurface(s,trans);
+ // High-detail skin follows the coarse articulated rig with its own baked
+ // displacement from the parent edge. No extra dual-quaternion or joint
+ // constraint solve is needed for these vertices. This preserves fold detail.
+ for(let i=0;i<s.parents.length;i++){let [a,b]=s.parents[i],p=s.baseN+i,q=p*3,o=p*10,aa=a*3,bb=b*3,A=a*10,B=b*10;
+  let dx=v[q]-(v[aa]+v[bb])*.5,dy=v[q+1]-(v[aa+1]+v[bb+1])*.5,dz=v[q+2]-(v[aa+2]+v[bb+2])*.5;
+  if(oldV){dx=mix(oldV[q]-(oldV[aa]+oldV[bb])*.5,dx,blend);dy=mix(oldV[q+1]-(oldV[aa+1]+oldV[bb+1])*.5,dy,blend);dz=mix(oldV[q+2]-(oldV[aa+2]+oldV[bb+2])*.5,dz,blend)}
+  let bone=s.rigBi[a*s.rigStride],R=trans[bone].R;
+  // Transport the baked edge detail in a local frame, preserving its axial
+  // fraction and perpendicular relief even when the coarse edge bends.
+  let bx=v[bb]-v[aa],by=v[bb+1]-v[aa+1],bz=v[bb+2]-v[aa+2],bl2=bx*bx+by*by+bz*bz;
+  let ex=out[B]-out[A],ey=out[B+1]-out[A+1],ez=out[B+2]-out[A+2],el2=ex*ex+ey*ey+ez*ez;
+  let fraction=bl2>1e-10?cl((dx*bx+dy*by+dz*bz)/bl2,-.45,.45):0;
+  let ox=dx-bx*fraction,oy=dy-by*fraction,oz=dz-bz*fraction,relief=Math.hypot(ox,oy,oz);
+  let rx=R[0]*ox+R[1]*oy+R[2]*oz,ry=R[3]*ox+R[4]*oy+R[5]*oz,rz=R[6]*ox+R[7]*oy+R[8]*oz,project=el2>1e-10?(rx*ex+ry*ey+rz*ez)/el2:0;
+  rx-=project*ex;ry-=project*ey;rz-=project*ez;let rn=Math.hypot(rx,ry,rz),f=rn>1e-8?Math.min(2,relief/rn):0;
+  out[o]=out[A]+ex*(.5+fraction)+rx*f;
+  out[o+1]=out[A+1]+ey*(.5+fraction)+ry*f;
+  out[o+2]=out[A+2]+ez*(.5+fraction)+rz*f;
+  for(let k=3;k<10;k++)out[o+k]=(out[A+k]+out[B+k])*.5;
+ }
+ rebuildPoseNormals(s);stepExerciseTissue(s,frameDt);applyExerciseTissue(s);applySpin(s);applyTouches(s);
 if(!renderer&&ctx){let h=profile.height/174,sy=profile.zoom*state.frameScale*Math.min(.94,1.03*vw/vh*1.8)/Math.max(1,h),sx=sy*vh/vw*h;projected={sx,sy,h,c:Math.cos(state.yaw),s:Math.sin(state.yaw)};drawHairAndEyes(trans[2]);paintSkinSoftware(s);return}
 let g=gl,r=renderer;g.viewport(0,0,vw,vh);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.useProgram(r.prog);g.bindBuffer(g.ARRAY_BUFFER,s.meshBuffer);g.bufferData(g.ARRAY_BUFFER,out,g.DYNAMIC_DRAW);for(let i=0;i<3;i++){g.enableVertexAttribArray(r.attrs[i]);g.vertexAttribPointer(r.attrs[i],i===2?4:3,g.FLOAT,false,40,[0,12,24][i])}
 let h=profile.height/174,sy=profile.zoom*state.frameScale*Math.min(.94,1.03*vw/vh*1.8)/Math.max(1,h),sx=sy*vh/vw*h;g.uniform2f(r.unifs.uYaw,Math.cos(state.yaw),Math.sin(state.yaw));g.uniform2f(r.unifs.uScale,sx,sy);g.uniform1f(r.unifs.uHeight,h);g.uniform1f(r.unifs.uAge,ageFactor());g.uniform1f(r.unifs.uDetail,detailMix);g.uniform1f(r.unifs.uDefinition,smoothstep(14,32,lab.display.muscle/Math.pow(profile.height/174,2)));if(r.detail>=0&&s.detailBuffer){g.bindBuffer(g.ARRAY_BUFFER,s.detailBuffer);g.enableVertexAttribArray(r.detail);g.vertexAttribPointer(r.detail,4,g.FLOAT,false,16,0)}g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,s.indexBuffer);g.drawElements(g.TRIANGLES,s.faces.length,g.UNSIGNED_SHORT,0);if(r.detail>=0){g.disableVertexAttribArray(r.detail);g.vertexAttrib4f(r.detail,0,0,0,0)}g.uniform1f(r.unifs.uDetail,0);projected={sx,sy,h,c:Math.cos(state.yaw),s:Math.sin(state.yaw)};
@@ -488,7 +551,7 @@ all.sort((x,y)=>x[4]-y[4]);ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
 }
 // MakeHuman's compatible, authored adult body morphs. Sparse offsets are unpacked once.
 const macroGrids={};
-for(let sex of ["female","male"]){let pack=window.VYVU_MORPHS?.[sex];if(!pack)continue;macroGrids[sex]=pack.map(t=>{let a=decodeArray(t.d,Int16Array),v=new Float32Array(13380*3);for(let i=0;i<a.length;i+=4){let k=a[i]*3;v[k]=a[i+1]/10000;v[k+1]=a[i+2]/10000;v[k+2]=a[i+3]/10000}return {v,j:t.j,eyes:t.eyes}})}
+for(let sex of ["female","male"]){let pack=window.VYVU_MORPHS?.[sex];if(!pack)continue;macroGrids[sex]=pack.map(t=>{let a=decodeArray(t.d,Int16Array),v=new Float32Array(13380*3);for(let i=0;i<a.length;i+=4){let k=a[i]*3;v[k]=a[i+1]/10000;v[k+1]=a[i+2]/10000;v[k+2]=a[i+3]/10000}return {v:skin?skin.expand(v):v,j:t.j,eyes:t.eyes}})}
 function macroMix(leanOnly=false,referenceMass=lab.display.muscle){let h=profile.height/174,sex=state.model,m=referenceMass/(h*h),f=lab.display.fat/(h*h),muscle=m<30?mix(0,.5,cl((m-8)/22)):mix(.5,1,cl((m-30)/27)),weight=f<14?mix(0,.5,cl((f-3)/11)):mix(.5,1,cl((f-14)/40));
 // Large lean mass also needs the high-weight muscular sculpt; fat remains an independent input.
 if(leanOnly)weight=0;weight=cl(weight+Math.max(0,muscle-.5)*.97*(1-weight)*2,0,1);
@@ -579,6 +642,50 @@ function bakeAdiposeAtlas(s,v,target,sex,h){let n=s.n,N=adiposeKeys.length,an=s.
 function refreshAdiposeCompliance(s){for(let i=0;i<s.n;i++){let t=s.fatThickness[i],region=s.region[i],firm=region==="head"||region==="hands"||region==="feet"?.08:region==="neck"?.38:region==="forearms"||region==="calves"?.68:1;s.compliance[i]=cl((.025+.88*smoothstep(.002,.075,t))*firm,.005,.96)}}
 // Gravity equilibrium is a volume-preserving surface approximation. It leaves the lean mesh intact.
 // Shaped depots hang from upper/side attachments; anchored fold boundaries do not inflate with gravity.
+// Independent dependent-tissue cages on the continuous outer skin. The
+// sectional control lattice has a supported upper/lower root, a suspended
+// broad crest and a returning lower arc. Bake only when composition changes.
+function settleLayeredChest(s,base,d,torsoGravity){
+ const a=s.anatomical,n=s.n,h=profile.height/174,lax=cl(lab.laxity),age=ageFactor(),sex=state.model,K=15,step=.24/(K-1),lo=1.155,hi=1.39,span=hi-lo;
+ const topY=new Float64Array(K),topZ=new Float64Array(K),lowerY=new Float64Array(K),lowerZ=new Float64Array(K),crestZ=new Float64Array(K),thick=new Float64Array(K),tw=new Float64Array(K),lw=new Float64Array(K),cw=new Float64Array(K);
+ // Sample roots and crest from the actual mass-fitted surface, not a fixed breast mesh.
+ const window=(y,c,w)=>Math.max(0,1-Math.abs(y-c)/w)**2;
+ for(let i=0;i<n;i++){let q=i*3,x=Math.abs(a[q]),y=a[q+1],z=a[q+2];if(s.dominant[i]>1||z<.032||x>.25||y<1.09||y>1.47)continue;
+  let ix=cl(x/step,0,K-1),j=Math.floor(ix),f=ix-j,wy=window(y,hi,.07),wl=window(y,lo,.065),wc=window(y,1.27,.095),Y=base[q+1]+d[q+1],Z=base[q+2]+d[q+2];
+  for(let [k,w] of [[j,1-f],[Math.min(K-1,j+1),f]]){if(w<=0)continue;topY[k]+=Y*w*wy;topZ[k]+=Z*w*wy;tw[k]+=w*wy;lowerY[k]+=Y*w*wl;lowerZ[k]+=Z*w*wl;lw[k]+=w*wl;crestZ[k]+=Z*w*wc;thick[k]+=s.fatThickness[i]/h*w*wc;cw[k]+=w*wc}
+ }
+ function read(data,w,x){let p=cl(x/step,0,K-1),j=Math.floor(p),v=0,total=0;for(let k=Math.max(j-2,0);k<=Math.min(j+3,K-1);k++){if(w[k]<.02)continue;let b=1/(1+(k-p)**2);v+=b*data[k]/w[k];total+=b}return total?v/total:NaN}
+ let field=new Float32Array(n*3),weights=new Float32Array(n),maxDrop=0,active=0;
+ for(let i=0;i<n;i++){let q=i*3,x=Math.abs(a[q]),y=a[q+1],z=a[q+2],t=s.fatThickness[i]/h;
+  if(s.dominant[i]>1||x>.24||z<.027||y<=lo||y>=hi)continue;
+  const u=cl((hi-y)/span),tY=read(topY,tw,x),bY=read(lowerY,lw,x),tZ=read(topZ,tw,x),bZ=read(lowerZ,lw,x),cZ=read(crestZ,cw,x),T=read(thick,cw,x);
+  if(!Number.isFinite(tY+bY+tZ+bZ+cZ+T))continue;
+  const lateral=smoothstep(.012,.055,x)*(1-smoothstep(.126,.235,x)),front=smoothstep(.027,.065,z),load=smoothstep(.035,.083,T),gate=smoothstep(0,.19,u)*(1-smoothstep(.93,1,u)),w=lateral*front*load*gate;
+  if(w<.001)continue;
+  // Independent cubic arc, with a tangent-continuous forward crest and
+  // a returning lower root. Upper and lower anchors are sampled separately.
+  const droop=Math.min(.093,T*(.60+.36*lax+.25*age)),rootY=bY,midY=mix(tY,rootY,.59)-droop*.20-.018*load;
+  const peakZ=Math.max(cZ+T*.18,bZ+T*.36,tZ+T*.62);
+  const bez=(a,b,c,d,t)=>{let v=1-t;return a*v*v*v+3*b*v*v*t+3*c*v*t*t+d*t*t*t};
+  let Y,Z;
+  if(u<=.57){let t=u/.57;
+   Y=bez(tY,tY-.018,midY+.061,midY,t);
+   Z=bez(tZ,tZ+(peakZ-tZ)*.64,peakZ,peakZ,t);
+  }else{let t=(u-.57)/.43;
+   Y=bez(midY,midY-.058,rootY-droop*1.25,rootY,t);
+   Z=bez(peakZ,peakZ,bZ+T*.22,bZ,t);
+  }
+  const strength=w*.88;
+  field[q+1]=cl(Y-(base[q+1]+d[q+1]),-.098,.055)*strength;
+  field[q+2]=cl(Z-(base[q+2]+d[q+2]),-.065,.05)*strength;
+  weights[i]=w;maxDrop=Math.max(maxDrop,droop);active++;
+ }
+ // Smooth the corrective field, not the entire deformed body. Shared edges
+ // transmit motion into the surrounding skin without splitting the mesh.
+ smoothAdipose(s,field,8,.40);
+ for(let i=0;i<n;i++){let q=i*3;d[q+1]+=field[q+1];d[q+2]+=field[q+2];torsoGravity[i]=Math.max(0,torsoGravity[i]-field[q+1])}
+ s.layeredTissue={weights,field,metrics:{active,maxDrop,sections:K*2}};
+}
 function bakeGravityEnvelope(s){
  const v=s.verts,a=s.anatomical,n=s.n,f=s.faces,h=profile.height/174,age=ageFactor(),lax=cl(lab.laxity),sex=state.model;
  const d=s.gravityField||(s.gravityField=new Float32Array(n*3)),donor=new Float32Array(n*3),arm=s.armGravity||(s.armGravity=new Float32Array(n)),torsoGravity=s.torsoGravity||(s.torsoGravity=new Float32Array(n));
@@ -597,7 +704,7 @@ function bakeGravityEnvelope(s){
   const back=body*rear*atlasBell(x,.12,.17)*Math.max(atlasBell(y,1.19,.115),.84*atlasBell(y,1.05,.115),.65*atlasBell(y,1.325,.105));
   // High manual laxity also represents residual skin redundancy after a loss of volume.
   let reserve=.041*smoothstep(.55,1,lax)*(1-smoothstep(.010,.11,t))*(.78+.22*age);
-  let bFall=belly*(1-.55*breast)*Math.min(.188,t*(.45+.80*load)*slack+reserve+t*.55*pendent*soft),cFall=breast*Math.min(.086+.012*sex,t*(.28+.46*load)*slack*(.85+.20*sex)+reserve*.64+t*.17*pendent*soft),gFall=glute*Math.min(.085,t*(.30+.51*load)*slack+reserve*.5),backFall=back*Math.min(.066,t*(.24+.45*load)*slack+reserve*.4);
+  let bFall=belly*(1-.55*breast)*Math.min(.188,t*(.45+.80*load)*slack+reserve+t*.55*pendent*soft+Math.max(0,lab.display.belly)*.0025*soft),cFall=breast*Math.min(.086+.012*sex,t*(.28+.46*load)*slack*(.85+.20*sex)+reserve*.64+t*.17*pendent*soft),gFall=glute*Math.min(.085,t*(.30+.51*load)*slack+reserve*.5),backFall=back*Math.min(.066,t*(.24+.45*load)*slack+reserve*.4);
   // Smooth, local arm tissue sag between the shoulder and elbow. The posed correction
   // below keeps this settling direction in world gravity as the humerus rotates.
   let side=a[q]>=0?3:9,A=s.boundJoints[side],B=s.boundJoints[side+1],dx=B.x-A.x,dy=B.y-A.y,dz=B.z-A.z,u=cl(((v[q]-A.x)*dx+(v[q+1]-A.y)*dy+(v[q+2]-A.z)*dz)/Math.max(1e-6,dx*dx+dy*dy+dz*dz)),armMask=upperArm*atlasBell(u,.49,.49),armFall=armMask*Math.min(.049,t*(.44+.48*load)*slack+reserve*.65);
@@ -659,6 +766,7 @@ function bakeGravityEnvelope(s){
  for(let pass=0;pass<8;pass++){shapeNext.set(shapeWork);for(let i=0;i<n;i++){let q=i*3,m=shapeMask[i];if(m<.01||!adj[i].length)continue;for(let k=1;k<3;k++){let sum=0;for(let j of adj[i])sum+=shapeWork[j*3+k];shapeNext[q+k]=mix(shapeWork[q+k],sum/adj[i].length,.48*m)}}shapeWork.set(shapeNext)}
  for(let i=0;i<n;i++){let q=i*3,m=shapeMask[i];if(m<.01)continue;let limit=Math.min(.022,s.fatThickness[i]/h*.28);for(let k=1;k<3;k++)d[q+k]+=cl(shapeWork[q+k]-(original[q+k]+d[q+k]),-limit,limit)}
 
+ settleLayeredChest(s,original,d,torsoGravity);
  // Smooth the arm gravity weights with the same graph so transitions at the axilla remain continuous.
  let hood=getAdjacency(s).near,tmp=new Float32Array(n);
  for(let arr of [arm,torsoGravity])for(let pass=0;pass<4;pass++){for(let i=0;i<n;i++){let sum=0;for(let j of hood[i])sum+=arr[j];tmp[i]=hood[i].length?mix(arr[i],sum/hood[i].length,.34):arr[i]}arr.set(tmp)}
