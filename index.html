@@ -31,7 +31,7 @@ main{max-width:1240px;grid-template-columns:minmax(340px,1fr) minmax(280px,365px
 .load-player{display:flex;align-items:center;gap:8px;padding:2px 10px 7px;background:#111c16;font-size:11px;color:var(--muted)}.load-player button{font-size:11px;padding:6px 9px;min-height:29px}.load-player input{flex:1;min-width:45px;margin:0}.load-player output{min-width:44px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}@media(max-width:720px){.load-player{padding:0 7px 4px}#body{height:clamp(220px,31vh,390px)}}
 .program-preview{padding:3px 0 10px;margin-bottom:12px;border-bottom:1px solid var(--line)}.program-preview>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.program-preview button{font-size:12px;padding:7px 10px;color:var(--ink)}.program-preview output{font-variant-numeric:tabular-nums;color:var(--lime);font-size:12px}.program-preview input{margin:6px 0 2px}.program-preview p{font-size:10px;color:var(--muted)}
 </style></head>
-<body><header><strong>VYVU</strong><small>BODY LAB · v0.12</small></header><main>
+<body><header><strong>VYVU</strong><small>BODY LAB · v0.13</small></header><main>
 <section class="panel controls legacy-ui" hidden><div class="intro"><div class="eyebrow">Body engine</div><h1>Your body. Your timeline.</h1><p>Build a starting body, then explore how a plan could evolve.</p></div>
 <div><h2>Body</h2><div id="model" class="group"><button data-model="male" aria-pressed="true">Male</button><button data-model="female" aria-pressed="false">Female</button></div></div>
 <div><h2>View</h2><div id="view" class="group"><button data-view="normal" aria-pressed="true">Normal</button><button data-view="heat" aria-pressed="false">Activation</button></div></div>
@@ -79,7 +79,7 @@ for(let [k,e] of Object.entries(ex)){let b=document.createElement("button");b.da
 function selectEx(k){if(k===state.activeEx)return;state.activeEx=k;$("#movementName").textContent=ex[k].name.toUpperCase();setGroup("#exercises","ex",k);setGroup("#labExercises","ex",k)}
 $("#exercises").onclick=e=>{let b=e.target.closest("button");if(!b)return;state.sim=false;state.running=false;state.previewEx=b.dataset.ex;selectEx(state.previewEx);state.play=true;state.phase=0;syncPlay();syncSim()};
 $("#labExercises").onclick=$("#exercises").onclick;
-const viewLabels={studio:"",skin:"",muscle:"Illustrative muscle groups · surface map",energy:"Estimated relative muscular activation · low → high",fat:"Estimated fat-layer distribution · low → high"};
+const viewLabels={studio:"",skin:"",muscle:"Illustrative muscle groups · surface map",energy:"Estimated relative muscular activation · low → high",fat:"Estimated outer fat thickness · 0–16 cm+"};
 const tones=[[233,189,163],[189,136,107],[128,83,64],[80,51,40]];
 function selectLabView(mode){if(!(mode in viewLabels))return;state.viewMode=mode;setGroup("#labViews","mode",mode);$("#viewCaption").textContent=viewLabels[mode];$("#viewCaption").dataset.mode=mode;$("#skinTones").classList.toggle("active",mode==="skin");state.heatTarget=mode==="energy"?1:0}
 $("#labViews").onclick=e=>{let b=e.target.closest("button");if(b)selectLabView(b.dataset.mode)};
@@ -278,6 +278,7 @@ if(s.boundJoints.length){let t=s.morphFrom?cl((now-s.morphStart)/100):1,prev=s.m
 s.lastKey=k;s.lastBake=now;
 bakeAnatomicalBody(s,sex);
 applyProjectionGeometry(s);
+updateAdiposeClearance(s);
 cacheRegionMap(s);
 cacheMuscleFields(s);
 rebakePoseWeights(s);
@@ -344,6 +345,9 @@ function rebakePoseWeights(s){
   mask[i]=shoulder;mob[i]=Math.max(shoulder,elbow*.84,hip*.80,knee*.80);if(mob[i]>.005)active.push(i);
   // Transfer spine weights into separately articulated lumbar, thoracic and cervical sections.
   let trunk=orig[r+1],lum=trunk*(1-smoothstep(1.10,1.31,y))*.88;orig[r+1]-=lum;orig[r+17]+=lum;let th=orig[r+1]*smoothstep(1.12,1.30,y)*.90;orig[r+1]-=th;orig[r+18]+=th;
+  // A thick abdominal shell follows the lumbar envelope, not the femur or pelvis pivot alone.
+  let bellyFat=smoothstep(.045,.14,s.fatThickness[i]||0)*smoothstep(.86,1.04,y)*(1-smoothstep(1.21,1.36,y))*smoothstep(-.005,.075,z)*(1-smoothstep(.17,.26,x));
+  for(let k of [0,6,12]){let transfer=orig[r+k]*bellyFat*.62;orig[r+k]-=transfer;orig[r+17]+=transfer}
   let neck=(head+body*.35)*smoothstep(1.36,1.46,y)*(1-smoothstep(1.49,1.56,y))*.52,fromHead=Math.min(head,neck);orig[r+2]-=fromHead;orig[r+19]+=fromHead;
   // Proximal humerus and chest transfer through clavicle/scapula; distal shaft remains rigid.
   let share=shoulder*.66;for(let k of [0,1,17,18]){let v=orig[r+k]*share;orig[r+k]-=v;let rear=smoothstep(.02,-.08,z);orig[r+clav]+=v*(1-rear);orig[r+scap]+=v*rear}
@@ -432,7 +436,7 @@ for(let k=0;k<s.rigStride;k++){let w=s.rigW[b+k];if(!w)continue;let bone=s.rigBi
 // Dual-quaternion skinning avoids the linear collapse of bent shoulders and elbows.
 let qn=Math.hypot(qx,qy,qz,qw);if(qn>1e-8){qx/=qn;qy/=qn;qz/=qn;qw/=qn;dxq/=qn;dyq/=qn;dzq/=qn;dwq/=qn;let tx=2*(dxq*qw-dwq*qx-dyq*qz+dzq*qy),ty=2*(dyq*qw-dwq*qy-dzq*qx+dxq*qz),tz=2*(dzq*qw-dwq*qz-dxq*qy+dyq*qx),cx=2*(qy*z-qz*y),cy=2*(qz*x-qx*z),cz=2*(qx*y-qy*x),xx=x+qw*cx+qy*cz-qz*cy+tx,yy=y+qw*cy+qz*cx-qx*cz+ty,zz=z+qw*cz+qx*cy-qy*cx+tz,blendDQ=mix(.82,.42,s.shoulderCorrect[i]);px=mix(px,xx,blendDQ);py=mix(py,yy,blendDQ);pz=mix(pz,zz,blendDQ)}
 let region=s.region[i];
-let rid=s.mapRegion?.[i*2]??0,alt=s.mapRegion?.[i*2+1]??rid,rw=s.mapWeight?.[i]??0,c0=cols[rid],c1=cols[alt],f=Math.sqrt(cl((s.fatThickness?.[i]??0)/.085))*3,fi=Math.min(2,Math.floor(f)),frac=f-fi;let c=[0,0,0, region==="head"||region==="neck"||region==="hands"?.7:.18];for(let k=0;k<3;k++)c[k]=mix(c0[k],c1[k],rw)+fatMix*(mix(fatRamp[fi][k],fatRamp[fi+1][k],frac)-[129,151,138][k])/255;
+let rid=s.mapRegion?.[i*2]??0,alt=s.mapRegion?.[i*2+1]??rid,rw=s.mapWeight?.[i]??0,c0=cols[rid],c1=cols[alt],f=Math.sqrt(cl((s.fatThickness?.[i]??0)/.16))*3,fi=Math.min(2,Math.floor(f)),frac=f-fi;let c=[0,0,0, region==="head"||region==="neck"||region==="hands"?.7:.18];for(let k=0;k<3;k++)c[k]=mix(c0[k],c1[k],rw)+fatMix*(mix(fatRamp[fi][k],fatRamp[fi+1][k],frac)-[129,151,138][k])/255;
 let viewWeight=state.viewMix.muscle+state.viewMix.energy;if(viewWeight>.001){let ar=0,ag=0,ab=0,aw=0;for(let q=0;q<4;q++){let r=(i*4+q)*9,id=mf[r]-1;if(id<0)continue;let w=mf[r+7],color=cols[surfaceIndex[atlasKeys[id]]];ar+=color[0]*w;ag+=color[1]*w;ab+=color[2]*w;aw+=w}if(aw>.001){let portion=cl(aw*2.2)*viewWeight;c[0]=mix(c[0],ar/aw,portion);c[1]=mix(c[1],ag/aw,portion);c[2]=mix(c[2],ab/aw,portion)}}
 // Matte modesty surface for the pelvis, without changing body shape.
 let garment=smoothstep(.76,.82,y)*(1-smoothstep(.98,1.025,y));if(y<.80&&Math.abs(x)>.25)garment=0;let cloth=garment*(.13+.22*(state.viewMix.studio+state.viewMix.skin));
@@ -485,7 +489,7 @@ let normH=1.74/Math.max(.1,hi-lo);for(let i=0;i<n;i++){let a=i*3;vs[a]*=normH;vs
 // Adjust the frame using continuous authored bone influences, not region switches.
 let frame=cl((Math.cbrt(lab.display.bone/9)-1)*.30,-.18,.25),shift=j.map(()=>V()),b0=j[0];
 for(let side of [3,9]){let sh=j[side].x*frame,hip=j[side+3].x*frame*.8;for(let k=0;k<3;k++){shift[side+k]=V(sh,0,0);shift[side+3+k]=V(hip,0,0)}}
-let jNew=j.map((p,i)=>add(p,shift[i]));const fatness=cl(lab.display.fat/(lab.display.fat+lab.display.muscle+1),.04,.96),h=profile.height/174,r=lab.display,age=ageFactor(),other=22*Math.pow(h,1.55),fatBase=Math.min(3,r.fat),fatLayer=s.adiposeField||(s.adiposeField=new Float32Array(n*3)),leanGain=cl((referenceMuscle/(h*h)-25)/36),bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2));
+let jNew=j.map((p,i)=>add(p,shift[i]));const fatness=cl(lab.display.fat/(lab.display.fat+lab.display.muscle+1),.04,.96),h=profile.height/174,r=lab.display,age=ageFactor(),other=22*Math.pow(h,1.55),fatLayer=s.adiposeField||(s.adiposeField=new Float32Array(n*3)),leanGain=cl((referenceMuscle/(h*h)-25)/36),bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2));
 for(let i=0;i<n;i++){let a=i*3,p=V(vs[a],vs[a+1],vs[a+2]),ax=an[a],ay=an[a+1],az=an[a+2],offset=V(),lean=V(),adipose=V(),soft=0,torsoWeight=0;
 for(let k=0;k<4;k++){let w=s.skinWeights[i*4+k],b=s.bi[i*4+k];if(!w)continue;let local=b>=9?b-6:b,lv=V(),fv=V(),st=0;
 if(local>=3&&local<=8){
@@ -512,20 +516,49 @@ let hood=getAdjacency(s).near,temp=new Float32Array(vs.length);
 for(let arr of [field,fatLayer])for(let pass=0;pass<5;pass++){for(let i=0;i<n;i++){let a=i*3,near=hood[i],t=arr===fatLayer?.54:.36;for(let d=0;d<3;d++){let avg=0;for(let j of near)avg+=arr[j*3+d];temp[a+d]=near.length?mix(arr[a+d],avg/near.length,t):arr[a+d]}}arr.set(temp)}
 // Independently match the lean envelope, then add the calibrated adipose layer.
 // The result is a geometric tissue budget, not a segmented medical model.
-let leanTarget=(fatBase/900+r.muscle/1050+r.bone/1800+other/1030)/(h*h*h),target=leanTarget+(r.fat-fatBase)/900/(h*h*h);
-let leanRender=cl(leanTarget,.033,.115),fatRender=Math.min(target-leanTarget,.170,Math.max(0,.235-leanRender)),referenceTarget=cl(leanTarget-(r.muscle-referenceMuscle)/1050/(h*h*h),.033,leanRender),leanLambda=fitVolume(vs,field,s.faces,referenceTarget,-.58,1.35);
+let leanTarget=(r.muscle/1050+r.bone/1800+other/1030)/(h*h*h),target=leanTarget+r.fat/900/(h*h*h);
+let leanRender=cl(leanTarget,.030,.115),fatRender=Math.min(target-leanTarget,.170,Math.max(0,.235-leanRender)),referenceTarget=cl(leanTarget-(r.muscle-referenceMuscle)/1050/(h*h*h),.030,leanRender),leanLambda=fitVolume(vs,field,s.faces,referenceTarget,-.58,1.35);
 for(let i=0;i<vs.length;i++)vs[i]+=field[i]*leanLambda;
 s.joints=j;s.boundJoints=jNew;
 bakeMuscleAtlas(s,vs,leanRender,referenceMuscle);
 let leanActual=meshVolumeAt(vs,null,s.faces);s.leanSurface=(s.leanSurface||new Float32Array(vs.length));s.leanSurface.set(vs);
-let fatLambda=fitVolume(vs,fatLayer,s.faces,leanActual+fatRender,0,3.2);
-for(let i=0;i<vs.length;i++)vs[i]+=fatLayer[i]*fatLambda;
-let fit=meshVolumeAt(vs,null,s.faces);let ft=s.fatThickness||(s.fatThickness=new Float32Array(n));for(let i=0;i<n;i++)ft[i]=Math.hypot(fatLayer[i*3],fatLayer[i*3+1],fatLayer[i*3+2])*fatLambda*h;
+let fit=bakeAdiposeAtlas(s,vs,fatRender,sex,h);
 s.leanVolumeTarget=leanTarget;s.leanVolumeActual=leanActual;s.fatVolumeTarget=target-leanTarget;s.fatVolumeActual=fit-leanActual;s.volumeTarget=target;s.volumeActual=fit;s.volumeFitLimited=Math.abs(fit-target)>target*.04||Math.abs(leanActual-leanTarget)>leanTarget*.04;
 // Age-related shape changes are understated and continuous.
 for(let i=0;i<n;i++){let a=i*3,ay=an[a+1],weight=compliance[i],mask=smoothstep(.70,.95,ay)*(1-smoothstep(1.37,1.49,ay));vs[a+1]-=age*weight*mask*.008}
 s.joints=j;s.boundJoints=jNew;s.eye=eye;let headMin=[Infinity,Infinity,Infinity],headMax=[-Infinity,-Infinity,-Infinity],torsoHalf=0,thighHalf=0,overlap=0;for(let i=0;i<n;i++){let a=i*3,ay=an[a+1],b=s.dominant[i];if(ay>1.53&&b===2){for(let k=0;k<3;k++){headMin[k]=Math.min(headMin[k],vs[a+k]);headMax[k]=Math.max(headMax[k],vs[a+k])}}if((b===0||b===1)&&ay>.92&&ay<1.32)torsoHalf=Math.max(torsoHalf,Math.abs(vs[a]));if((b===6||b===12)&&ay>.55&&ay<.79){thighHalf=Math.max(thighHalf,Math.abs(vs[a]));overlap=Math.max(overlap,-Math.sign(j[b].x)*vs[a])}}s.headBounds=[headMin,headMax];s.torsoHalf=torsoHalf;s.thighHalf=thighHalf;s.legClearance=cl(overlap+.008,0,.12);
 }
+
+// Adipose depots are continuous model priors, not measured regional body fat.
+const adiposeKeys=["abdomen","flanks","chest","back","glutes","thighs","calves","upperArms","forearms","faceNeck"];
+const adiposeMale=[.22,.15,.09,.10,.10,.15,.048,.09,.035,.017],adiposeFemale=[.16,.14,.12,.07,.15,.20,.04,.08,.022,.018];
+function smoothAdipose(s,field,passes=5,t=.42){let hood=getAdjacency(s).near,temp=new Float32Array(field.length);for(let pass=0;pass<passes;pass++){for(let i=0;i<s.n;i++)for(let d=0;d<3;d++){let near=hood[i],sum=0;for(let q of near)sum+=field[q*3+d];temp[i*3+d]=near.length?mix(field[i*3+d],sum/near.length,t):field[i*3+d]}field.set(temp)}return field}
+function bakeAdiposeAtlas(s,v,target,sex,h){let n=s.n,N=adiposeKeys.length,an=s.anatomical,j=s.boundJoints,w=new Float32Array(n*N),out=new Float32Array(n*3),deep=new Float32Array(n*3),field=new Float32Array(n*3),grad=atlasGradient(v,s.faces),den=new Float64Array(N),share=adiposeMale.map((x,i)=>mix(x,adiposeFemale[i],sex)),sum=share.reduce((a,b)=>a+b,0),hood=getAdjacency(s).near,prior=s.adiposeField,extreme=smoothstep(36,92,lab.display.fat/(h*h)),priorIntegral=0;
+ for(let i=0;i<n;i++){let a=i*3,r=i*N,p=V(v[a],v[a+1],v[a+2]),x=Math.abs(an[a]),y=an[a+1],z=an[a+2],torso=0;
+ for(let k=0;k<4;k++){let b=s.bi[i*4+k],weight=s.skinWeights[i*4+k],local=b>=9?b-6:b;if(!weight)continue;if(b<2){torso+=weight;continue}if(b===2){w[r+9]+=weight*atlasBell(y,1.47,.10)*(.30+.70*smoothstep(.02,.073,x));continue}if(![3,4,6,7].includes(local))continue;
+ let A=j[b],B=j[b+1],axis=sub(B,A),u=cl(dot(sub(p,A),axis)/Math.max(.001,dot(axis,axis))),dv=norm(boneLine(p,A,B)),medial=smoothstep(.1,.9,-Math.sign(A.x)*dv.x),front=smoothstep(-.2,.55,dv.z);
+ if(local===3)w[r+7]+=weight*(.25+.75*atlasBell(u,.42,.70))*(.70+.30*(1-front))*(1-.25*medial);
+ if(local===4)w[r+8]+=weight*(.18+.82*atlasBell(u,.31,.65))*(1-.5*smoothstep(.62,.98,u));
+ if(local===6)w[r+5]+=weight*(.20+.80*atlasBell(u,.28,.78))*(1-.55*medial*smoothstep(.45,.05,u));
+ if(local===7)w[r+6]+=weight*(.15+.85*atlasBell(u,.34,.74))*(1-.5*smoothstep(.60,.98,u));}
+ let front=smoothstep(-.035,.085,z),rear=1-front,lateral=smoothstep(.065,.18,x),mid=1-lateral,neck=1-smoothstep(1.37,1.49,y),pelvis=atlasBell(y,.91,.23),belly=atlasBell(y,1.105,.25),upper=atlasBell(y,1.29,.19);torso*=neck;
+ w[r]+=torso*belly*front*(.32+.68*mid);w[r+1]+=torso*atlasBell(y,1.08,.31)*lateral*(.72+.28*front);w[r+2]+=torso*upper*front*(.40+.60*atlasBell(x,.09,.19));w[r+3]+=torso*atlasBell(y,1.25,.26)*rear;w[r+4]+=torso*pelvis*(.20+.80*rear)*smoothstep(.010,.065,x);w[r+9]+=torso*atlasBell(y,1.43,.12)*.38;
+ let g=V(grad[a],grad[a+1],grad[a+2]),normal=norm(g),rad=norm(V(prior[a],prior[a+1],prior[a+2]));if(mag(rad)<.001)rad=normal;let dir=norm(add(mul(rad,.78),mul(normal,.22)));if(dot(g,dir)<0)dir=norm(add(dir,mul(normal,.70)));out[a]=dir.x;out[a+1]=dir.y;out[a+2]=dir.z;
+ // Deep abdominal expansion is a separate firm proxy, not part of touchable subcutaneous thickness.
+ let bellyDeep=torso*atlasBell(y,1.09,.25)*(.20+.80*front)*(1-.55*lateral);deep[a]=dir.x*bellyDeep*.48;deep[a+1]=0;deep[a+2]=dir.z*bellyDeep;
+ }
+ let tmp=new Float32Array(w.length);for(let pass=0;pass<4;pass++){for(let i=0;i<n;i++)for(let k=0;k<N;k++){let a=i*N+k,near=hood[i],total=0;for(let q of near)total+=w[q*N+k];tmp[a]=near.length?mix(w[a],total/near.length,.37):w[a]}w.set(tmp)}
+ for(let i=0;i<n;i++){let a=i*3,g=Math.max(0,grad[a]*out[a]+grad[a+1]*out[a+1]+grad[a+2]*out[a+2]);for(let k=0;k<N;k++)den[k]+=g*w[i*N+k];priorIntegral+=Math.max(0,grad[a]*prior[a]+grad[a+1]*prior[a+1]+grad[a+2]*prior[a+2])}
+ for(let i=0;i<n;i++){let a=i*3,amount=0;for(let k=0;k<N;k++)amount+=w[i*N+k]*share[k]/sum/Math.max(.003,den[k]);for(let d=0;d<3;d++)field[a+d]=mix(out[a+d]*amount,prior[a+d]/Math.max(.005,priorIntegral),.92*extreme);}
+ smoothAdipose(s,field,7,.48);smoothAdipose(s,deep,5,.40);
+ let lean=meshVolumeAt(v,null,s.faces),deepFraction=mix(.075,.045,sex)*(1-.60*extreme)*(.45+.55*smoothstep(8,45,lab.display.fat/(h*h))),deepTarget=target*deepFraction,deepL=deepTarget>1e-8?fitVolume(v,deep,s.faces,lean+deepTarget,0,.22):0;
+ for(let i=0;i<v.length;i++)v[i]+=deep[i]*deepL;let deepVolume=meshVolumeAt(v,null,s.faces)-lean,subBase=meshVolumeAt(v,null,s.faces),mx=0;for(let i=0;i<n;i++)mx=Math.max(mx,Math.hypot(field[i*3],field[i*3+1],field[i*3+2]));
+ let lambda=target>deepVolume?fitVolume(v,field,s.faces,lean+target,0,Math.min(.38,.36/Math.max(1,mx))):0;
+ let shell=s.subcutaneousOffset||(s.subcutaneousOffset=new Float32Array(n*3)),thick=s.fatThickness||(s.fatThickness=new Float32Array(n));for(let i=0;i<n;i++){let a=i*3;for(let d=0;d<3;d++){shell[a+d]=field[a+d]*lambda;v[a+d]+=shell[a+d]}thick[i]=Math.hypot(shell[a],shell[a+1],shell[a+2])*h;}
+ let final=meshVolumeAt(v,null,s.faces);s.adiposeWeights=w;s.adiposeBudget={target,actual:final-lean,deepVolume,subcutaneousVolume:final-subBase,groups:Object.fromEntries(adiposeKeys.map((k,i)=>[k,{share:share[i]/sum,support:den[i]}]))};refreshAdiposeCompliance(s);return final;
+}
+function refreshAdiposeCompliance(s){for(let i=0;i<s.n;i++){let t=s.fatThickness[i],region=s.region[i],firm=region==="head"||region==="hands"||region==="feet"?.08:region==="neck"?.38:region==="forearms"||region==="calves"?.68:1;s.compliance[i]=cl((.025+.88*smoothstep(.002,.075,t))*firm,.005,.96)}}
+function updateAdiposeClearance(s){let a=s.anatomical,v=s.verts,j=s.boundJoints,half=0,thigh=0,overlap=0;for(let i=0;i<s.n;i++){let k=i*3,y=a[k+1],b=s.dominant[i];if(b<2&&y>.92&&y<1.32)half=Math.max(half,Math.abs(v[k]));if((b===6||b===12)&&y>.55&&y<.79){thigh=Math.max(thigh,Math.abs(v[k]));overlap=Math.max(overlap,-Math.sign(j[b].x)*v[k])}}s.torsoHalf=half;s.thighHalf=thigh;s.legClearance=cl(overlap+.008,0,.12)}
 
 // Laboratory state. These are explicit illustrative inputs, not inferred scan results.
 const programModes=[
@@ -545,20 +578,25 @@ function setLabLabels(){for(let [id,[unit,def]] of Object.entries(labFields)){le
 function updateLab(dt){$("#volumeWarning").textContent=skin?.volumeFitLimited?"Inputs exceed the calibrated visual range; displayed shape is limited, while mass values remain as entered.":"";let ease=1-Math.exp(-dt*10),pairs={bone:"labBone",fat:"labFat",muscle:"labMuscle",bust:"bustProjection",glute:"gluteProjection",belly:"bellyProjection"};for(let [k,id] of Object.entries(pairs)){let d=lab.display[k],e=$("#"+id),v=e.value===""?d:Number(e.value);lab.display[k]=mix(d,Number.isFinite(v)?programValue(k,v):d,ease)}
 lab.other=22*Math.pow(profile.height/174,1.55);let fat=lab.display.fat+(lab.mode==="add"?lab.change:0),bone=lab.display.bone,muscle=lab.display.muscle,other=lab.other,total=Math.max(.01,bone+muscle+other+fat),lean=bone+muscle+other,pct=x=>(100*x/total).toFixed(1)+"%";
 $("#labTotal").textContent=total.toFixed(1)+" kg";$("#labLean").textContent=pct(lean);$("#labFatPct").textContent=pct(fat);for(let [k,v] of [["Bone",bone],["Muscle",muscle],["Other",other],["Fat",fat]]){$("#comp"+k).style.width=pct(v);$("#"+k.toLowerCase()+"Pct").textContent=pct(v)}
-$("#projectionInfo").textContent=lab.mode==="redistribute"?(lab.limited?"Redistribution capped by available tissue.":"Total fat conserved · regional allocation is estimated."):("Base fat "+lab.display.fat.toFixed(1)+" kg "+(lab.change>=0?"+ ":"− ")+Math.abs(lab.change).toFixed(2)+" kg = "+fat.toFixed(1)+" kg (estimated)"+(lab.limited?" · limited":""))}
+$("#projectionInfo").textContent=lab.mode==="redistribute"?(lab.limited?"Projection limited by available fat or geometry; sliders show requested values.":"Total fat conserved · regional allocation is estimated."):("Base fat "+lab.display.fat.toFixed(1)+" kg "+(lab.change>=0?"+ ":"− ")+Math.abs(lab.change).toFixed(2)+" kg = "+fat.toFixed(1)+" kg (estimated)"+(lab.limited?" · limited":""))}
 function labKey(){return [lab.mode,...Object.values(lab.display).map(x=>Math.round(x*12))]}
 function labGrowth(region,p){let r=lab.display,ms=Math.sqrt(r.muscle/30)-1,fs=Math.sqrt(r.fat/14)-1;let coeff={deltoids:[.55,.12],chest:[.40,.32],biceps:[.58,.17],triceps:[.50,.23],forearms:[.32,.08],abs:[.22,.58],obliques:[.22,.62],traps:[.42,.14],lats:[.42,.25],quads:[.57,.31],hamstrings:[.52,.31],glutes:[.44,.64],adductors:[.45,.39],calves:[.42,.17],hips:[.24,.65],neck:[.22,.12],head:[.01,.025],hands:[.02,.02],feet:[.02,.025]}[region]||[.2,.25];return cl(1+coeff[0]*ms+coeff[1]*fs,.62,2.45)}
-function applyProjectionGeometry(s){let n=s.n,vs=s.verts,fs=s.faces,h=profile.height/174;let del=s.projectionDelta||(s.projectionDelta=new Float32Array(n)),don=s.projectionDonor||(s.projectionDonor=new Float32Array(n)),weights=s.projectionWeights||(s.projectionWeights=new Float32Array(n));del.fill(0);don.fill(0);weights.fill(0);let d=lab.display,bell=(x,c,r)=>Math.max(0,1-((x-c)/r)**2)**2;
-for(let i=0;i<n;i++){let a=i*3,x=vs[a],y=vs[a+1],z=vs[a+2],ax=s.anatomical?.[a]??x,ay=s.anatomical?.[a+1]??y,az=s.anatomical?.[a+2]??z;
-let front=smoothstep(.012,.073,az),back=smoothstep(-.014,.066,-az),edge=1-smoothstep(.145,.235,Math.abs(ax));
-let breast=bell(ay,1.30,.185)*bell(Math.abs(ax),.08,.15)*front*edge,belly=bell(ay,1.105,.235)*bell(ax,0,.24)*front*edge,glute=bell(ay,.91,.225)*bell(Math.abs(ax),.09,.17)*back*edge;
-let projection=(breast*d.bust+belly*d.belly-glute*d.glute)*.01/h;del[i]=projection;weights[i]=Math.max(breast,belly,glute);
-let center=.02,soft=s.compliance?.[i]??.20;don[i]=Math.tanh((az-center)/.055)*soft*(1-weights[i])**3;}
-let massPerZ=(arr)=>{let sum=0;for(let i=0;i<fs.length;i+=3){let p=fs[i],q=fs[i+1],r=fs[i+2],a=p*3,b=q*3,c=r*3;let area=((vs[b]-vs[a])*(vs[c+1]-vs[a+1])-(vs[b+1]-vs[a+1])*(vs[c]-vs[a]))*.5;sum+=area*(arr[p]+arr[q]+arr[r])/3}return sum*h*h*h*900};let amount=massPerZ(del),donor=massPerZ(don),factor=1,offset=0;lab.limited=false;
-if(lab.mode==="redistribute"){let maxShift=Math.min(d.fat*.55,Math.abs(donor)*.055);if(Math.abs(amount)>maxShift&&Math.abs(amount)>1e-6){factor=maxShift/Math.abs(amount);lab.limited=true}if(Math.abs(donor)>1e-6)offset=-amount*factor/donor;else factor=0;lab.change=0}
-else{let minDelta=-d.fat*.6;if(amount<minDelta){factor=minDelta/amount;lab.limited=true}lab.change=amount*factor}
-for(let i=0;i<n;i++){let dz=del[i]*factor+don[i]*offset;vs[i*3+2]+=dz;if(s.fatThickness)s.fatThickness[i]=Math.max(0,s.fatThickness[i]+Math.sign(s.anatomical[i*3+2]-.02)*dz*h)}
-s.projectionVolumeMass=amount*factor+donor*offset;
+function applyProjectionGeometry(s){let n=s.n,vs=s.verts,fs=s.faces,h=profile.height/174,d=lab.display,sub=s.subcutaneousOffset,delta=new Float32Array(n*3),donor=new Float32Array(n*3),original=vs.slice(),base=meshVolumeAt(vs,null,fs),limited=false;
+ let bell=(x,c,r)=>Math.max(0,1-((x-c)/r)**2)**2;
+ for(let i=0;i<n;i++){let a=i*3,ax=s.anatomical[a],ay=s.anatomical[a+1],az=s.anatomical[a+2],front=smoothstep(.012,.073,az),back=smoothstep(-.014,.066,-az),edge=1-smoothstep(.145,.235,Math.abs(ax));
+ let breast=bell(ay,1.30,.185)*bell(Math.abs(ax),.08,.15)*front*edge,belly=bell(ay,1.105,.235)*bell(ax,0,.24)*front*edge,glute=bell(ay,.91,.225)*bell(Math.abs(ax),.09,.17)*back*edge;
+ let dz=(breast*d.bust+belly*d.belly-glute*d.glute)*.01/h,sign=front>=back?1:-1,capacity=Math.max(0,sign*sub[a+2])*.88;
+ if(dz*sign< -capacity){dz=-sign*capacity;limited=true}let maxProjection=(.085-.047*smoothstep(35,95,d.fat/(h*h)))/h;if(dz*sign>maxProjection){dz=sign*maxProjection;limited=true}delta[a+2]=dz;
+ // Donor is actual available subcutaneous tissue, never bone or muscle. Regions receiving a projection are excluded.
+ let remaining=dz*sign<0?cl(1-Math.abs(dz)/Math.max(1e-8,Math.abs(sub[a+2]))):1,mask=(1-Math.max(breast,belly,glute))**3*remaining;for(let k=0;k<3;k++)donor[a+k]=sub[a+k]*mask;
+ }
+ let scale=1,offset=0;function trial(f){for(let i=0;i<vs.length;i++)vs[i]=original[i]+delta[i]*f;return meshVolumeAt(vs,null,fs)}
+ let requested=trial(1),change=requested-base;
+ if(lab.mode==="redistribute"&&Math.abs(change)>1e-9){let lo=-.86,hi=1.25,ok=()=>meshVolumeAt(vs,donor,fs,lo)<=base&&meshVolumeAt(vs,donor,fs,hi)>=base;if(!ok()){let low=0,high=1;for(let k=0;k<16;k++){let mid=(low+high)*.5;trial(mid);if(ok())low=mid;else high=mid}scale=low;limited=true;trial(scale)}offset=fitVolume(vs,donor,fs,base,lo,hi); // Refine tighter than global envelope fit for mass accounting.
+ let low=lo,high=hi;for(let k=0;k<26;k++){let mid=(low+high)*.5;if(meshVolumeAt(vs,donor,fs,mid)<base)low=mid;else high=mid}offset=(low+high)*.5;
+ }else if(lab.mode==="add"&&change<0){let min=-Math.min(lab.display.fat*.85,s.adiposeBudget.subcutaneousVolume*h*h*h*900*.85)/(h*h*h*900);if(change<min){let low=0,high=1;for(let k=0;k<20;k++){let mid=(low+high)*.5;if(trial(mid)-base>=min)low=mid;else high=mid}scale=low;limited=true;trial(scale)}}
+ for(let i=0;i<n;i++){let a=i*3;for(let k=0;k<3;k++){let change=delta[a+k]*scale+donor[a+k]*offset;vs[a+k]=original[a+k]+change;sub[a+k]+=change}s.fatThickness[i]=Math.hypot(sub[a],sub[a+1],sub[a+2])*h;}
+ let mass=(meshVolumeAt(vs,null,fs)-base)*h*h*h*900;lab.limited=limited;lab.change=lab.mode==="add"?mass:0;s.projectionVolumeMass=mass;s.adiposeBudget.projectionMass=mass;refreshAdiposeCompliance(s);
 }
 for(let id of Object.keys(labFields))$("#"+id).oninput=()=>{setLabLabels();cancelAllTouches()};
 $("#projectionMode").onclick=e=>{let b=e.target.closest("button");if(!b)return;lab.mode=b.dataset.mode;setGroup("#projectionMode","mode",lab.mode);lab.change=0;if(skin)skin.lastKey="";cancelAllTouches()};
@@ -569,17 +607,16 @@ setLabLabels();
 // Orthographic ray-to-triangle hit testing and local spring-damper tissue patches.
 let touchMode=false,activeTouch=null,touchPatches=[],touchAdj=null;
 const TOUCH_IDS=["head","hands","feet","neck"];
-function tissueSoftness(k){let f=cl((lab.display.fat/14-.15)/2.4,.045,1);let area={head:.055,hands:.07,feet:.09,neck:.22,forearms:.28,calves:.35,deltoids:.48,biceps:.45,triceps:.55,chest:.76,abs:.9,obliques:.83,lats:.5,glutes:1,hips:.88,quads:.63,hamstrings:.76,adductors:.65,traps:.30}[k]??.5;let extra=k==="chest"?lab.display.bust:k==="glutes"||k==="hips"?lab.display.glute:k==="abs"||k==="obliques"?lab.display.belly:0;return cl(area*(.18+.82*f)+cl(extra*.035,-.12,.27),.035,1)}
 function getAdjacency(s){if(touchAdj)return touchAdj;let near=Array.from({length:s.n},()=>[]),faces=Array.from({length:s.n},()=>[]);for(let i=0;i<s.faces.length;i+=3){let a=s.faces[i],b=s.faces[i+1],c=s.faces[i+2];near[a].push(b,c);near[b].push(a,c);near[c].push(a,b);faces[a].push(i);faces[b].push(i);faces[c].push(i)}touchAdj={near:near.map(a=>[...new Set(a)]),faces};return touchAdj}
 function rayFromCanvas(x,y){let p=projected;if(!p)return null;let X=(2*x/vw-1)/p.sx,Y=.89+(1-2*y/vh)/(p.h*p.sy);return {origin:V(p.c*X+p.s*3,Y,-p.s*X+p.c*3),direction:V(-p.s,0,-p.c)}}
 function rayHit(x,y){if(!skin||!projected)return null;let ray=rayFromCanvas(x,y),data=skin.data,faces=skin.faces,best=Infinity,hit=null;let ox=ray.origin.x,oy=ray.origin.y,oz=ray.origin.z,dx=ray.direction.x,dy=0,dz=ray.direction.z;
 for(let i=0;i<faces.length;i+=3){let ia=faces[i],ib=faces[i+1],ic=faces[i+2],a=ia*10,b=ib*10,c=ic*10,ax=data[a],ay=data[a+1],az=data[a+2],ex=data[b]-ax,ey=data[b+1]-ay,ez=data[b+2]-az,fx=data[c]-ax,fy=data[c+1]-ay,fz=data[c+2]-az,hx=dy*fz-dz*fy,hy=dz*fx-dx*fz,hz=dx*fy-dy*fx,det=ex*hx+ey*hy+ez*hz;if(Math.abs(det)<1e-10)continue;let inv=1/det,sx=ox-ax,sy=oy-ay,sz=oz-az,u=(sx*hx+sy*hy+sz*hz)*inv;if(u<0||u>1)continue;let qx=sy*ez-sz*ey,qy=sz*ex-sx*ez,qz=sx*ey-sy*ex,v=(dx*qx+dy*qy+dz*qz)*inv;if(v<0||u+v>1)continue;let t=(fx*qx+fy*qy+fz*qz)*inv;if(t<0||t>=best)continue;best=t;let w=1-u-v,n=norm(V(w*data[a+3]+u*data[b+3]+v*data[c+3],w*data[a+4]+u*data[b+4]+v*data[c+4],w*data[a+5]+u*data[b+5]+v*data[c+5]));if(dot(n,ray.direction)>0)n=mul(n,-1);let idx=w>=u&&w>=v?ia:u>=v?ib:ic;hit={point:add(ray.origin,mul(ray.direction,t)),normal:n,vertices:[ia,ib,ic],region:skin.region[idx],t}}
 return hit}
-function makeTouchPatch(hit){let s=skin,data=s.data,adj=getAdjacency(s),soft=tissueSoftness(hit.region),radius=(.038+.11*soft)/(profile.height/174),dist=new Float32Array(s.n);dist.fill(Infinity);let queue=[];
+function makeTouchPatch(hit){let s=skin,data=s.data,adj=getAdjacency(s),thick=hit.vertices.reduce((t,i)=>t+(s.fatThickness[i]||0),0)/hit.vertices.length,soft=cl(.07+.90*smoothstep(.001,.065,thick),.07,.96),radius=(.038+.11*soft)/(profile.height/174),dist=new Float32Array(s.n);dist.fill(Infinity);let queue=[];
 for(let i of hit.vertices){let j=i*10,d=Math.hypot(data[j]-hit.point.x,data[j+1]-hit.point.y,data[j+2]-hit.point.z);dist[i]=d;queue.push(i)}
 for(let at=0;at<queue.length;at++){let i=queue[at],a=i*10;if(dist[i]>=radius)continue;for(let j of adj.near[i]){let b=j*10,d=dist[i]+Math.hypot(data[a]-data[b],data[a+1]-data[b+1],data[a+2]-data[b+2]);if(d<radius&&d+1e-5<dist[j]){dist[j]=d;queue.push(j)}}}
 let ids=[],weights=[],affected=new Set();for(let i=0;i<s.n;i++)if(dist[i]<radius){let u=dist[i]/radius,w=(1-u*u)**2;ids.push(i);weights.push(w);affected.add(i);for(let j of adj.near[i])affected.add(j)}
-return {ids,weights,affected:[...affected],normal:hit.normal,soft,radius,region:hit.region,position:V(),velocity:V(),target:V(),held:true,maxDrag:(.012+.085*soft)/(profile.height/174),maxPress:(.002+.036*soft)/(profile.height/174)}}
+return {ids,weights,affected:[...affected],normal:hit.normal,soft,radius,region:hit.region,position:V(),velocity:V(),target:V(),held:true,maxDrag:(.010+.065*soft)/(profile.height/174),maxPress:(.0015+Math.min(.038,thick*.65))/(profile.height/174)}}
 function canvasCoords(e){let b=canvas.getBoundingClientRect();return {x:(e.clientX-b.left)*vw/b.width,y:(e.clientY-b.top)*vh/b.height}}
 function setTool(mode){touchMode=mode==="touch";canvas.setAttribute("aria-label",touchMode?"Interactive body, camera locked. Press or drag tissue.":"Interactive body. Drag horizontally to rotate, pinch to zoom.");$("#orbitTool").setAttribute("aria-pressed",String(!touchMode));$("#touchTool").setAttribute("aria-pressed",String(touchMode));$("#labResetView").disabled=touchMode;pointers.clear();cancelAllTouches();if(touchMode){state.yawTarget=state.yaw;profile.zoomTarget=profile.zoom;$("#touchStatus").textContent="Rotation locked · press or drag the body"}else $("#touchStatus").textContent="Drag to rotate character · pinch to zoom"}
 $("#orbitTool").onclick=()=>setTool("orbit");$("#touchTool").onclick=()=>setTool(touchMode?"orbit":"touch");$("#labResetView").onclick=()=>{if(!touchMode){setAngle(0);zoomTo(1)}};
@@ -589,7 +626,7 @@ function moveTouch(e){if(!activeTouch||e.pointerId!==activeTouch.id)return;let {
 function endTouch(e){if(activeTouch&&(!e||e.pointerId===activeTouch.id)){let p=activeTouch.patch;p.held=false;p.target=V();activeTouch=null;marker(null,false);if(touchMode)$("#touchStatus").textContent="Rotation locked · press or drag the body"}}
 function cancelAllTouches(){endTouch();for(let p of touchPatches){p.held=false;p.target=V()}}
 function stepTouches(dt){for(let p of touchPatches){let time=Math.min(dt,.065),k=mix(165,75,p.soft),damp=mix(15,5.8,p.soft);while(time>0){let h=Math.min(time,1/180);let a=sub(mul(sub(p.target,p.position),k),mul(p.velocity,damp));p.velocity=add(p.velocity,mul(a,h));p.position=add(p.position,mul(p.velocity,h));let m=mag(p.position),limit=Math.hypot(p.maxDrag,p.maxPress)*1.18;if(m>limit){p.position=mul(p.position,limit/m);p.velocity=mul(p.velocity,.5)}time-=h}}touchPatches=touchPatches.filter(p=>p.held||mag(p.position)>.00016||mag(p.velocity)>.001)}
-function applyTouches(s){if(!touchPatches.length)return;let out=s.data,affected=new Set(),adj=getAdjacency(s);for(let p of touchPatches){if(mag(p.position)<.00001)continue;for(let j=0;j<p.ids.length;j++){let i=p.ids[j]*10,w=p.weights[j];out[i]+=p.position.x*w;out[i+1]+=p.position.y*w;out[i+2]+=p.position.z*w}for(let i of p.affected)affected.add(i)}
+function applyTouches(s){if(!touchPatches.length)return;let out=s.data,affected=new Set(),adj=getAdjacency(s);for(let p of touchPatches){if(mag(p.position)<.00001)continue;for(let j=0;j<p.ids.length;j++){let i=p.ids[j]*10,w=p.weights[j];let nx=out[i+3],ny=out[i+4],nz=out[i+5],x=p.position.x*w,y=p.position.y*w,z=p.position.z*w,inward=(.0015+(s.fatThickness[p.ids[j]]||0)*.65)/(profile.height/174),normal=x*nx+y*ny+z*nz;if(normal< -inward){let c=-inward-normal;x+=nx*c;y+=ny*c;z+=nz*c}out[i]+=x;out[i+1]+=y;out[i+2]+=z}for(let i of p.affected)affected.add(i)}
 // Recalculate local lighting normals from the deformed surface, including the patch boundary.
 for(let i of affected){let x=0,y=0,z=0;for(let j of adj.faces[i]){let a=s.faces[j]*10,b=s.faces[j+1]*10,c=s.faces[j+2]*10,ux=out[b]-out[a],uy=out[b+1]-out[a+1],uz=out[b+2]-out[a+2],vx=out[c]-out[a],vy=out[c+1]-out[a+1],vz=out[c+2]-out[a+2];x+=uy*vz-uz*vy;y+=uz*vx-ux*vz;z+=ux*vy-uy*vx}let m=Math.hypot(x,y,z);if(m>1e-12){let q=i*10;out[q+3]=x/m;out[q+4]=y/m;out[q+5]=z/m}}
 }
@@ -651,7 +688,7 @@ function applyExerciseTissue(s){
  const {nodes,ids,weights,gain}=net;let altered=false;
  for(let i=0;i<s.n;i++){let a=i*4,b=i*10,g=gain[i]*amp;if(g<.0001)continue;let x=0,y=0,z=0;for(let k=0;k<4;k++){let w=weights[a+k]*g,off=nodes[ids[a+k]].offset;x+=off.x*w;y+=off.y*w;z+=off.z*w}
  let m=Math.hypot(x,y,z),limit=(.002+.025*gain[i]+.09*Math.min(.08,s.fatThickness?.[i]||0))*amp;if(m>limit){let q=limit/m;x*=q;y*=q;z*=q;m=limit}
- if(m<.00003)continue;d[b]+=x;d[b+1]+=y;d[b+2]+=z;exerciseTissue.maxDisplacement=Math.max(exerciseTissue.maxDisplacement,m);altered=true}
+ let nx=d[b+3],ny=d[b+4],nz=d[b+5],normal=x*nx+y*ny+z*nz,inward=(.0015+(s.fatThickness[i]||0)*.58)/(profile.height/174);if(normal< -inward){let corr=-inward-normal;x+=nx*corr;y+=ny*corr;z+=nz*corr}m=Math.hypot(x,y,z);if(m<.00003)continue;d[b]+=x;d[b+1]+=y;d[b+2]+=z;exerciseTissue.maxDisplacement=Math.max(exerciseTissue.maxDisplacement,m);altered=true}
  if(!altered)return;
  rebuildPoseNormals(s);
 }
