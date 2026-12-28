@@ -31,7 +31,7 @@ main{max-width:1240px;grid-template-columns:minmax(340px,1fr) minmax(280px,365px
 .load-player{display:flex;align-items:center;gap:8px;padding:2px 10px 7px;background:#111c16;font-size:11px;color:var(--muted)}.load-player button{font-size:11px;padding:6px 9px;min-height:29px}.load-player input{flex:1;min-width:45px;margin:0}.load-player output{min-width:44px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}@media(max-width:720px){.load-player{padding:0 7px 4px}#body{height:clamp(220px,31vh,390px)}}
 .program-preview{padding:3px 0 10px;margin-bottom:12px;border-bottom:1px solid var(--line)}.program-preview>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.program-preview button{font-size:12px;padding:7px 10px;color:var(--ink)}.program-preview output{font-variant-numeric:tabular-nums;color:var(--lime);font-size:12px}.program-preview input{margin:6px 0 2px}.program-preview p{font-size:10px;color:var(--muted)}
 </style></head>
-<body><header><strong>VYVU</strong><small>BODY LAB · v0.10</small></header><main>
+<body><header><strong>VYVU</strong><small>BODY LAB · v0.11</small></header><main>
 <section class="panel controls legacy-ui" hidden><div class="intro"><div class="eyebrow">Body engine</div><h1>Your body. Your timeline.</h1><p>Build a starting body, then explore how a plan could evolve.</p></div>
 <div><h2>Body</h2><div id="model" class="group"><button data-model="male" aria-pressed="true">Male</button><button data-model="female" aria-pressed="false">Female</button></div></div>
 <div><h2>View</h2><div id="view" class="group"><button data-view="normal" aria-pressed="true">Normal</button><button data-view="heat" aria-pressed="false">Activation</button></div></div>
@@ -287,44 +287,88 @@ s.norm.fill(0);let vs=s.verts,ns=s.norm,faces=s.faces;for(let i=0;i<faces.length
 for(let i=0;i<ns.length;i+=3){let n=Math.hypot(ns[i],ns[i+1],ns[i+2])||1;ns[i]/=n;ns[i+1]/=n;ns[i+2]/=n}
 $("#skinStatus").textContent="Continuous mesh · "+s.n.toLocaleString()+" weighted vertices · bind recalibrated";
 }
-function makeSkinPose(p,bind=null){let s=skin,j=bind||s.boundJoints,root=j[0],tilt=Math.atan2(p.trunk.z,p.trunk.y),pelvisR=rotationX(tilt*.18),trunkR=rotationX(tilt),offset=V(0,p.h.y-.94,p.h.z),rootTo=add(root,offset),trans=[];
-function set(b,to,R){trans[b]={from:j[b],to,R};return trans[b]}
-set(0,rootTo,pelvisR);set(1,add(rootTo,rotated(sub(j[1],root),pelvisR)),trunkR);set(2,transformPoint(j[2],trans[1]),rotationX(tilt*.32));
-trans.shoulderLift={};trans.muscle={};
-for(let side of [3,9]){let l=p.limbs.find(l=>side===3?l.side===1:l.side===-1),A=j[side],B=j[side+1],C=j[side+2],shoulder=transformPoint(A,trans[1]),dir=norm(sub(l.elbow,l.shoulder)),sign=Math.sign(A.x);
-let elevation=Math.acos(cl(-dot(dir,p.trunk),-1,1)),lift=smoothstep(rad(25),rad(160),elevation),girdle=add(mul(p.trunk,.040*lift),add(V(sign*.010*lift,0,0),mul(p.front,.012*lift)));shoulder=add(shoulder,girdle);trans.shoulderLift[side]={girdle,elevation};
-if(elevation<rad(45)){let room=cl((s.torsoHalf-Math.abs(shoulder.x)+.032)/Math.max(.18,mag(sub(B,A))),0,.62)*(1-smoothstep(rad(15),rad(45),elevation));dir=norm(add(dir,V(sign*room,0,0)))}
-let foreDir=norm(sub(l.hand,l.elbow)),bend=norm(sub(l.bend||Z,mul(dir,dot(l.bend||Z,dir)))),src=norm(sub(B,A)),srcFore=norm(sub(C,B)),srcBend=norm(sub(srcFore,mul(src,dot(srcFore,src))));
-let swing=rotationBetween(src,dir),swingBend=rotated(srcBend,swing),targetBend=norm(mid(swingBend,bend,smoothstep(rad(42),rad(105),elevation)*.88+.12)),upperR=bendRotation(src,srcBend,dir,targetBend),elbow=add(shoulder,mul(dir,mag(sub(B,A))));
-// Forearm inherits the humeral frame and rotates around the resulting elbow hinge.
-let lowerR=matMul(rotationBetween(rotated(srcFore,upperR),foreDir),upperR),hand=add(elbow,mul(foreDir,mag(sub(C,B))));set(side,shoulder,upperR);let clav=side===3?15:16,clavR=rotationBetween(src,norm(mid(src,dir,.27*lift)));trans[clav]={from:A,to:shoulder,R:matMul(clavR,trunkR)};set(side+1,elbow,lowerR);set(side+2,hand,lowerR);
-let angle=Math.acos(cl(dot(dir,foreDir),-1,1));trans.muscle[side]={elbow:angle,elevation,lift};
+function makeSkinPose(p,bind=null){
+ let s=skin,j=bind||s.boundJoints,root=j[0],tilt=Math.atan2(p.trunk.z,p.trunk.y),pelvisR=rotationX(tilt*.18),trunkR=rotationX(tilt),offset=V(0,p.h.y-.94,p.h.z),rootTo=add(root,offset),trans=[];
+ function set(b,to,R,from=j[b]){trans[b]={from,to,R};return trans[b]}
+ set(0,rootTo,pelvisR);set(1,add(rootTo,rotated(sub(j[1],root),pelvisR)),trunkR);
+ // A distributed spine, cervical base, clavicles and scapular pivots sit between the primary joints.
+ const lumbar=V(0,1.075,.014),thorax=V(0,1.265,.007),cervical=j[15]||V(0,1.47,.005);
+ set(17,transformPoint(lumbar,trans[1]),rotationX(tilt*.76),lumbar);set(18,transformPoint(thorax,trans[1]),trunkR,thorax);
+ set(19,transformPoint(cervical,trans[18]),rotationX(tilt*.54),cervical);set(2,transformPoint(j[2],trans[19]),rotationX(tilt*.32));
+ trans.shoulderLift={};trans.muscle={};
+ for(let side of [3,9]){
+  let l=p.limbs.find(l=>side===3?l.side===1:l.side===-1),A=j[side],B=j[side+1],C=j[side+2],sign=Math.sign(A.x),shoulder=transformPoint(A,trans[18]),dir=norm(sub(l.elbow,l.shoulder)),src=norm(sub(B,A)),srcFore=norm(sub(C,B)),srcBend=norm(sub(srcFore,mul(src,dot(srcFore,src)))),elevation=Math.acos(cl(-dot(dir,p.trunk),-1,1)),lift=smoothstep(rad(25),rad(160),elevation),armRadius=s.rigArmRadius?.[side]||.065;
+  // Scapulohumeral rhythm: rotate the shoulder girdle around the chest rather than stretching a fixed pivot.
+  let clav=side===3?15:16,scap=side===3?20:21,twist=side===3?22:23,clavP=V(sign*.045,A.y+.014,A.z+.015),scapP=V(sign*.095,A.y-.13,A.z-.07),girdle=add(mul(p.trunk,.038*lift),add(V(sign*.006*lift,0,0),mul(p.front,.008*lift)));
+  shoulder=add(shoulder,girdle);
+  let clavBase=transformPoint(clavP,trans[18]),clavDir=norm(sub(A,clavP)),clavPoseDir=norm(sub(shoulder,clavBase)),clavR=rotationBetween(clavDir,clavPoseDir);
+  set(clav,clavBase,clavR,clavP);
+  let scapBase=transformPoint(scapP,trans[18]),scapR=matMul(rotationBetween(V(sign*.13,.24,0),V(sign*.13+.04*lift,.24+.04*lift,.008*lift)),trunkR);set(scap,add(scapBase,mul(girdle,.42)),scapR,scapP);
+  trans.shoulderLift[side]={girdle,elevation};
+  // Composition-aware clearance at the torso and head. Work in the chest reference frame.
+  if(elevation<rad(65)){
+   let half=s.torsoHalf,desired=cl((half-Math.abs(shoulder.x)+armRadius*.73+.017)/Math.max(.13,mag(sub(B,A))*.72),0,.67),room=desired*(1-smoothstep(rad(24),rad(65),elevation));
+   if(sign*dir.x<room)dir=norm(add(dir,V(sign*(room-sign*dir.x),0,0)));
+  }
+  if(elevation>rad(120)){let headWidth=s.headBounds?(s.headBounds[1][0]-s.headBounds[0][0])*.5:.085,needed=cl((headWidth+armRadius*.82+.012-Math.abs(shoulder.x))/Math.max(.16,mag(sub(B,A))*.70),.065,.43),minimum=needed*smoothstep(rad(120),rad(168),elevation);if(sign*dir.x<minimum)dir=norm(add(dir,V(sign*(minimum-sign*dir.x),0,0)))}
+  // A consistent elbow hinge plane. The forearm is derived from humerus + flexion,
+  // not independently aimed at a stale world-space hand target.
+  let targetFore=norm(sub(l.hand,l.elbow)),targetUpper=norm(sub(l.elbow,l.shoulder)),flex=Math.acos(cl(dot(targetUpper,targetFore),-1,1)),bend=norm(sub(l.bend||Z,mul(dir,dot(l.bend||Z,dir))));
+  let swing=rotationBetween(src,dir),swingBend=rotated(srcBend,swing);
+  if(mag(bend)<.1)bend=swingBend;
+  // Keep upper-arm roll close to its natural swing. Transfer the remaining rotation
+  // to the articulated forearm instead of twisting the armpit skin.
+  let targetBend=norm(mid(swingBend,bend,.30+.15*smoothstep(rad(60),rad(130),elevation)));if(mag(targetBend)<.1)targetBend=swingBend;
+  let upperR=bendRotation(src,srcBend,dir,targetBend),elbow=add(shoulder,mul(dir,mag(sub(B,A)))),foreDir=norm(add(mul(dir,Math.cos(flex)),mul(bend,Math.sin(flex))));
+  let lowerR=matMul(rotationBetween(rotated(srcFore,upperR),foreDir),upperR),hand=add(elbow,mul(foreDir,mag(sub(C,B))));
+  set(side,shoulder,upperR);set(side+1,elbow,lowerR);set(side+2,hand,lowerR);
+  let twistOrigin=mid(B,C,.55),twistTo=mid(elbow,hand,.55);set(twist,twistTo,lowerR,twistOrigin);
+  trans.muscle[side]={elbow:flex,elevation,lift};
+  let a=j[side+3],b=j[side+4],c=j[side+5],hip=add(transformPoint(a,trans[0]),V(Math.sign(a.x)*s.legClearance*.85,0,0)),ankle=add(c,V(Math.sign(a.x)*Math.max(cl((s.thighHalf-.215)*.30,0,.12),s.legClearance*1.5),0,0)),th=mag(sub(b,a)),sh=mag(sub(c,b));ankle.y+=.15*Math.sin(p.heel||0);ankle.z+=.15*(1-Math.cos(p.heel||0));let d=sub(ankle,hip),dl=mag(d);if(dl>th+sh-.002){d=mul(norm(d),th+sh-.002);ankle=add(hip,d);dl=mag(d)}let dv=norm(d),kneeBend=norm(sub(Z,mul(dv,dot(Z,dv)))),along=(th*th-sh*sh+dl*dl)/(2*Math.max(dl,.001)),rise=Math.sqrt(Math.max(0,th*th-along*along)),knee=add(add(hip,mul(dv,along)),mul(kneeBend,rise));set(side+3,hip,rotationBetween(sub(b,a),sub(knee,hip)));set(side+4,knee,rotationBetween(sub(c,b),sub(ankle,knee)));set(side+5,ankle,rotationX(p.heel||0));trans.muscle[side].knee=Math.acos(cl(dot(norm(sub(knee,hip)),norm(sub(ankle,knee))),-1,1));trans.muscle[side].heel=p.heel||0
+ }
+ return trans
+}
 
-let a=j[side+3],b=j[side+4],c=j[side+5],hip=add(transformPoint(a,trans[0]),V(Math.sign(a.x)*(s.legClearance*.85),0,0)),ankle=add(c,V(Math.sign(a.x)*Math.max(cl((s.thighHalf-.215)*.30,0,.12),s.legClearance*1.5),0,0)),th=mag(sub(b,a)),sh=mag(sub(c,b));ankle.y+=.15*Math.sin(p.heel||0);ankle.z+=.15*(1-Math.cos(p.heel||0));let d=sub(ankle,hip),dl=mag(d);if(dl>th+sh-.002){d=mul(norm(d),th+sh-.002);ankle=add(hip,d);dl=mag(d)}let dv=norm(d),kneeBend=norm(sub(Z,mul(dv,dot(Z,dv)))),along=(th*th-sh*sh+dl*dl)/(2*Math.max(dl,.001)),rise=Math.sqrt(Math.max(0,th*th-along*along)),knee=add(add(hip,mul(dv,along)),mul(kneeBend,rise));set(side+3,hip,rotationBetween(sub(b,a),sub(knee,hip)));set(side+4,knee,rotationBetween(sub(c,b),sub(ankle,knee)));set(side+5,ankle,rotationX(p.heel||0));trans.muscle[side].knee=Math.acos(cl(dot(norm(sub(knee,hip)),norm(sub(ankle,knee))),-1,1));trans.muscle[side].heel=p.heel||0}
-return trans}
 const musclePalette={deltoids:[185,96,79],chest:[184,67,71],biceps:[219,128,100],triceps:[140,49,65],forearms:[192,108,83],abs:[203,105,95],obliques:[153,71,82],traps:[190,79,66],lats:[147,64,78],quads:[202,100,79],hamstrings:[152,55,66],glutes:[174,77,83],adductors:[209,132,111],calves:[176,80,66],head:[150,154,145],neck:[143,88,79],hips:[162,118,104],hands:[150,154,145],feet:[150,154,145]};
 const surfaceKeys=[...keys,"head","neck","hips","hands","feet"],surfaceIndex=Object.fromEntries(surfaceKeys.map((k,i)=>[k,i]));
 function cacheRegionMap(s){let hood=getAdjacency(s).near,ids=s.mapRegion||(s.mapRegion=new Uint8Array(s.n*2)),weights=s.mapWeight||(s.mapWeight=new Float32Array(s.n));for(let i=0;i<s.n;i++){let r=surfaceIndex[s.region[i]]??0,counts={};for(let j of hood[i]){let k=surfaceIndex[s.region[j]]??r;if(k!==r)counts[k]=(counts[k]||0)+1}let alt=r,c=0;for(let k in counts)if(counts[k]>c){alt=+k;c=counts[k]}ids[i*2]=r;ids[i*2+1]=alt;weights[i]=c/(hood[i].length+2)*.65}}
 function overlayColors(){let mix=state.viewMix,studio=[129,151,138],skin=state.toneRGB;return surfaceKeys.map(k=>{let m=musclePalette[k]||studio,e=heatColor(state.activation[k]||0);return studio.map((v,i)=>(v*(mix.studio+mix.fat)+skin[i]*mix.skin+m[i]*mix.muscle+e[i]*mix.energy)/255)})}
 function rebakePoseWeights(s){
- const N=17,K=6,hood=getAdjacency(s).near,an=s.anatomical,orig=new Float32Array(s.n*N),tmp=new Float32Array(orig.length),mask=s.shoulderCorrect||(s.shoulderCorrect=new Float32Array(s.n)),active=[];
- for(let i=0;i<s.n;i++){let a=i*3,b=i*4,r=i*N,side=an[a]>=0?3:9,clav=side===3?15:16,x=Math.abs(an[a]),y=an[a+1],z=an[a+2],m=smoothstep(1.12,1.31,y)*(1-smoothstep(1.44,1.56,y))*smoothstep(.065,.15,x)*(1-smoothstep(.26,.365,x));mask[i]=m;if(m>.0001)active.push(i);
- for(let k=0;k<4;k++)orig[r+s.bi[b+k]]+=s.skinWeights[b+k];
- let torso=orig[r]+orig[r+1],arm=orig[r+side],head=orig[r+2],share=m*.72;
- // Preserve the authored influences outside the girdle, but route the transition through a clavicle patch.
- orig[r]*=1-share;orig[r+1]*=1-share;orig[r+side]*=1-share*.60;orig[r+2]*=1-share*.20;orig[r+clav]+=(torso+arm*.60+head*.20)*share;
+ const N=24,K=8,hood=getAdjacency(s).near,an=s.anatomical,j=s.boundJoints,orig=new Float32Array(s.n*N),tmp=new Float32Array(orig.length),mask=s.shoulderCorrect||(s.shoulderCorrect=new Float32Array(s.n)),mob=s.jointMobility||(s.jointMobility=new Float32Array(s.n)),active=[],widths={3:[],9:[]};
+ for(let i=0;i<s.n;i++){let a=i*3,b=i*4,r=i*N,side=an[a]>=0?3:9,clav=side===3?15:16,scap=side===3?20:21,x=Math.abs(an[a]),y=an[a+1],z=an[a+2],A=j[side],B=j[side+1],C=j[side+2],p=V(s.verts[a],s.verts[a+1],s.verts[a+2]),axis=sub(B,A),u=dot(sub(p,A),axis)/Math.max(1e-7,dot(axis,axis)),radial=mag(boneLine(p,A,B));
+  for(let k=0;k<4;k++)orig[r+s.bi[b+k]]+=s.skinWeights[b+k];
+  let arm=orig[r+side],fore=orig[r+side+1],hand=orig[r+side+2],body=orig[r]+orig[r+1],head=orig[r+2];
+  if(arm>.55&&u>.20&&u<.76)widths[side].push(radial);
+  let girdle=smoothstep(1.12,1.30,y)*(1-smoothstep(1.45,1.55,y))*smoothstep(.045,.14,x)*(1-smoothstep(.27,.39,x)),nearArm=arm*(1-smoothstep(.12,.50,u)),shoulder=Math.max(girdle,nearArm*.85);
+  let elbow=(arm+fore)*Math.exp(-(((u-1)/.27)**2)),hip=(orig[r+side+3]+body*.28)*Math.exp(-(((y-.91)/.12)**2)),knee=(orig[r+side+3]+orig[r+side+4])*Math.exp(-(((y-.49)/.10)**2));
+  mask[i]=shoulder;mob[i]=Math.max(shoulder,elbow*.84,hip*.62,knee*.75);if(mob[i]>.005)active.push(i);
+  // Transfer spine weights into separately articulated lumbar, thoracic and cervical sections.
+  let trunk=orig[r+1],lum=trunk*(1-smoothstep(1.10,1.31,y))*.88;orig[r+1]-=lum;orig[r+17]+=lum;let th=orig[r+1]*smoothstep(1.12,1.30,y)*.90;orig[r+1]-=th;orig[r+18]+=th;
+  let neck=(head+body*.35)*smoothstep(1.36,1.46,y)*(1-smoothstep(1.49,1.56,y))*.52,fromHead=Math.min(head,neck);orig[r+2]-=fromHead;orig[r+19]+=fromHead;
+  // Proximal humerus and chest transfer through clavicle/scapula; distal shaft remains rigid.
+  let share=shoulder*.66;for(let k of [0,1,17,18]){let v=orig[r+k]*share;orig[r+k]-=v;let rear=smoothstep(.02,-.08,z);orig[r+clav]+=v*(1-rear);orig[r+scap]+=v*rear}
+  let proximal=arm*nearArm*.42;orig[r+side]-=proximal;orig[r+clav]+=proximal*.68;orig[r+scap]+=proximal*.32;
+  // Forearm shaft has an articulated twist anchor, preserving wrist influence.
+  let fu=cl(dot(sub(p,B),sub(C,B))/Math.max(.001,dot(sub(C,B),sub(C,B)))),fw=fore*smoothstep(.20,.80,fu)*.70;orig[r+side+1]-=fw;orig[r+(side===3?22:23)]+=fw;
  }
- // Smooth the transition along the actual connected skin, never through space across separate limbs.
- s.shoulderActive=active;for(let pass=0;pass<10;pass++){tmp.set(orig);for(let i of active){let r=i*N,neighbors=hood[i],t=mask[i]*.57;for(let k=0;k<N;k++){let avg=0;for(let j of neighbors)avg+=orig[j*N+k];tmp[r+k]=neighbors.length?mix(orig[r+k],avg/neighbors.length,t):orig[r+k]}}orig.set(tmp)}
- let ids=s.rigBi||(s.rigBi=new Uint8Array(s.n*K)),weights=s.rigW||(s.rigW=new Float32Array(s.n*K));
- for(let i=0;i<s.n;i++){if(mask[i]<=.0001){for(let k=0;k<K;k++){ids[i*K+k]=k<4?s.bi[i*4+k]:0;weights[i*K+k]=k<4?s.skinWeights[i*4+k]:0}continue}let r=i*N,idx=Array.from({length:N},(_,k)=>k).sort((a,b)=>orig[r+b]-orig[r+a]),total=0;for(let k=0;k<K;k++)total+=orig[r+idx[k]];for(let k=0;k<K;k++){ids[i*K+k]=idx[k];weights[i*K+k]=orig[r+idx[k]]/Math.max(.00001,total)}}
+ s.rigArmRadius={};for(let side of [3,9]){let r=widths[side].sort((a,b)=>a-b);s.rigArmRadius[side]=cl(r[Math.floor(r.length*.80)]||.065,.03,.16)}
+ // Diffuse weight transitions over actual connected topology (not near-space vertices).
+ for(let pass=0;pass<12;pass++){tmp.set(orig);for(let i of active){let r=i*N,near=hood[i],t=mob[i]*.48;for(let k=0;k<N;k++){let avg=0;for(let z of near)avg+=orig[z*N+k];tmp[r+k]=near.length?mix(orig[r+k],avg/near.length,t):orig[r+k]}}orig.set(tmp)}
+ let ids=s.rigBi=new Uint8Array(s.n*K),weights=s.rigW=new Float32Array(s.n*K);
+ for(let i=0;i<s.n;i++){let r=i*N,idx=Array.from({length:N},(_,k)=>k).sort((a,b)=>orig[r+b]-orig[r+a]),total=0;for(let k=0;k<K;k++)total+=Math.max(0,orig[r+idx[k]]);for(let k=0;k<K;k++){ids[i*K+k]=idx[k];weights[i*K+k]=Math.max(0,orig[r+idx[k]])/Math.max(.00001,total)}}
+ s.rigStride=K;s.shoulderActive=active;
+ // Build actual mesh-edge constraints from the current neutral tissue envelope.
+ let pair=[], seen=new Set(),v=s.verts;for(let k=0;k<s.faces.length;k+=3)for(let z=0;z<3;z++){let a=s.faces[k+z],b=s.faces[k+(z+1)%3];if(a>b)[a,b]=[b,a];let key=a*s.n+b;if(seen.has(key))continue;seen.add(key);let wa=mob[a],wb=mob[b];if(Math.max(wa,wb)<.01)continue;let x=a*3,y=b*3,L=Math.hypot(v[x]-v[y],v[x+1]-v[y+1],v[x+2]-v[y+2]);if(L<.00055)continue;pair.push(a,b,L,wa,wb)}
+ s.strainEdges=new Float32Array(pair);
 }
 function correctShoulderSurface(s,trans){
- let d=s.data,mask=s.shoulderCorrect,hood=getAdjacency(s).near,an=s.anatomical,scratch=s.shoulderScratch||(s.shoulderScratch=new Float32Array(s.n*3));
- let left=trans.shoulderLift[9].elevation,right=trans.shoulderLift[3].elevation;
- if(Math.max(left,right)<rad(52))return;
- // Local corrective relaxation at the armpit/shoulder; muscle belly and hand detail stay intact.
- for(let pass=0;pass<7;pass++){for(let i of s.shoulderActive){let a=i*3,b=i*10,t=mask[i]*smoothstep(rad(50),rad(150),an[a]>=0?right:left)*.64,near=hood[i];if(t<.0001||!near.length){scratch[a]=d[b];scratch[a+1]=d[b+1];scratch[a+2]=d[b+2];continue}let x=0,y=0,z=0;for(let j of near){let q=j*10;x+=d[q];y+=d[q+1];z+=d[q+2]}scratch[a]=mix(d[b],x/near.length,t);scratch[a+1]=mix(d[b+1],y/near.length,t);scratch[a+2]=mix(d[b+2],z/near.length,t)}for(let i of s.shoulderActive){let a=i*3,b=i*10;d[b]=scratch[a];d[b+1]=scratch[a+1];d[b+2]=scratch[a+2]}}
+ let d=s.data,E=s.strainEdges,mob=s.jointMobility,active=s.shoulderActive;
+ if(!E)return;
+ // Bounded strain projection in the articulated joint zones. Anchors outside the joints
+ // remain rigid; surface texture is not averaged or erased by global Laplacian smoothing.
+ for(let pass=0;pass<9;pass++){
+  let reverse=pass%2;for(let k=reverse?E.length-5:0;reverse?k>=0:k<E.length;k+=reverse?-5:5){let i=E[k]*10,j=E[k+1]*10,L=E[k+2],wa=E[k+3],wb=E[k+4],x=d[j]-d[i],y=d[j+1]-d[i+1],z=d[j+2]-d[i+2],len=Math.hypot(x,y,z);if(len<1e-8)continue;let target=cl(len,L*.60,L*1.43);if(Math.abs(len-target)<1e-6)continue;let sum=wa+wb;if(sum<.001)continue;let f=(len-target)/len*.74,g=f*wa/sum,h=f*wb/sum;d[i]+=x*g;d[i+1]+=y*g;d[i+2]+=z*g;d[j]-=x*h;d[j+1]-=y*h;d[j+2]-=z*h}
+ }
 }
 function cacheMuscleFields(s){
  let n=s.n,j=s.boundJoints,v=s.verts,an=s.anatomical,field=s.muscleField||(s.muscleField=new Float32Array(n*12));
@@ -340,11 +384,11 @@ function muscleContraction(t){let result={};for(let side of [3,9]){let m=t.muscl
 function drawSkin(p,frameDt=1/60){let t=performance.now();rebakeSkin(t);let s=skin,blend=s.morphFrom?cl((t-s.morphStart)/100):1,bind=blend<1&&s.morphJoints?s.boundJoints.map((j,i)=>mid(s.morphJoints[i],j,blend)):s.boundJoints,trans=makeSkinPose(p,bind),v=s.verts,n=s.norm,out=s.data;
 let oldV=blend<1?s.morphFrom:null,oldN=blend<1?s.morphNormals:null;materialCache.clear();
 const dqs=trans.map(dualFromBone),contract=muscleContraction(trans),mf=s.muscleField;const cols=overlayColors(),fatMix=state.viewMix.fat,fatRamp=[[55,64,80],[90,110,141],[187,145,70],[242,198,106]];
-for(let i=0;i<s.n;i++){let a=i*3,b=i*6,o=i*10,x=oldV?mix(oldV[a],v[a],blend):v[a],y=oldV?mix(oldV[a+1],v[a+1],blend):v[a+1],z=oldV?mix(oldV[a+2],v[a+2],blend):v[a+2],nx=oldN?mix(oldN[a],n[a],blend):n[a],ny=oldN?mix(oldN[a+1],n[a+1],blend):n[a+1],nz=oldN?mix(oldN[a+2],n[a+2],blend):n[a+2],px=0,py=0,pz=0,rx=0,ry=0,rz=0;
+for(let i=0;i<s.n;i++){let a=i*3,b=i*s.rigStride,o=i*10,x=oldV?mix(oldV[a],v[a],blend):v[a],y=oldV?mix(oldV[a+1],v[a+1],blend):v[a+1],z=oldV?mix(oldV[a+2],v[a+2],blend):v[a+2],nx=oldN?mix(oldN[a],n[a],blend):n[a],ny=oldN?mix(oldN[a+1],n[a+1],blend):n[a+1],nz=oldN?mix(oldN[a+2],n[a+2],blend):n[a+2],px=0,py=0,pz=0,rx=0,ry=0,rz=0;
 let mk=i*12,mb=mf[mk],mu=mf[mk+1],mm=mf[mk+2],front=mf[mk+3],side=s.anatomical[a]>=0?3:9,co=contract[side],shorten=0,center=.43;
 if(mm>0){let local=mb>=9?mb-6:mb;if(local===3){let anterior=smoothstep(-.30,.35,front);shorten=mix(co.triceps,co.biceps,anterior);let delt=1-smoothstep(.10,.34,mu);shorten=mix(shorten,co.deltoids,delt);center=mix(.48,.38,anterior)}else if(local===4)shorten=co.forearms;else if(local===6){shorten=mix(co.hamstrings,co.quads,smoothstep(-.25,.35,front));center=.43}else if(local===7)shorten=co.calves;let axial=-shorten*(mu-center)*mm,radial=(1/Math.sqrt(Math.max(.60,1-shorten))-1)*mm,visibility=1-.48*smoothstep(.012,.085,s.fatThickness?.[i]||0);x+=(mf[mk+4]*axial+mf[mk+7]*radial)*visibility;y+=(mf[mk+5]*axial+mf[mk+8]*radial)*visibility;z+=(mf[mk+6]*axial+mf[mk+9]*radial)*visibility}
 let qx=0,qy=0,qz=0,qw=0,dxq=0,dyq=0,dzq=0,dwq=0,ref=null;
-for(let k=0;k<6;k++){let w=s.rigW[b+k];if(!w)continue;let bone=s.rigBi[b+k],dq=dqs[bone];if(!ref)ref=dq;let sign=(dq[0]*ref[0]+dq[1]*ref[1]+dq[2]*ref[2]+dq[3]*ref[3])<0?-w:w;qx+=dq[0]*sign;qy+=dq[1]*sign;qz+=dq[2]*sign;qw+=dq[3]*sign;dxq+=dq[4]*sign;dyq+=dq[5]*sign;dzq+=dq[6]*sign;dwq+=dq[7]*sign;let a=trans[bone],R=a.R,dx=x-a.from.x,dy=y-a.from.y,dz=z-a.from.z;px+=w*(a.to.x+R[0]*dx+R[1]*dy+R[2]*dz);py+=w*(a.to.y+R[3]*dx+R[4]*dy+R[5]*dz);pz+=w*(a.to.z+R[6]*dx+R[7]*dy+R[8]*dz);rx+=w*(R[0]*nx+R[1]*ny+R[2]*nz);ry+=w*(R[3]*nx+R[4]*ny+R[5]*nz);rz+=w*(R[6]*nx+R[7]*ny+R[8]*nz)}
+for(let k=0;k<s.rigStride;k++){let w=s.rigW[b+k];if(!w)continue;let bone=s.rigBi[b+k],dq=dqs[bone];if(!ref)ref=dq;let sign=(dq[0]*ref[0]+dq[1]*ref[1]+dq[2]*ref[2]+dq[3]*ref[3])<0?-w:w;qx+=dq[0]*sign;qy+=dq[1]*sign;qz+=dq[2]*sign;qw+=dq[3]*sign;dxq+=dq[4]*sign;dyq+=dq[5]*sign;dzq+=dq[6]*sign;dwq+=dq[7]*sign;let a=trans[bone],R=a.R,dx=x-a.from.x,dy=y-a.from.y,dz=z-a.from.z;px+=w*(a.to.x+R[0]*dx+R[1]*dy+R[2]*dz);py+=w*(a.to.y+R[3]*dx+R[4]*dy+R[5]*dz);pz+=w*(a.to.z+R[6]*dx+R[7]*dy+R[8]*dz);rx+=w*(R[0]*nx+R[1]*ny+R[2]*nz);ry+=w*(R[3]*nx+R[4]*ny+R[5]*nz);rz+=w*(R[6]*nx+R[7]*ny+R[8]*nz)}
 // Dual-quaternion skinning avoids the linear collapse of bent shoulders and elbows.
 let qn=Math.hypot(qx,qy,qz,qw);if(qn>1e-8){qx/=qn;qy/=qn;qz/=qn;qw/=qn;dxq/=qn;dyq/=qn;dzq/=qn;dwq/=qn;let tx=2*(dxq*qw-dwq*qx-dyq*qz+dzq*qy),ty=2*(dyq*qw-dwq*qy-dzq*qx+dxq*qz),tz=2*(dzq*qw-dwq*qz-dxq*qy+dyq*qx),cx=2*(qy*z-qz*y),cy=2*(qz*x-qx*z),cz=2*(qx*y-qy*x),xx=x+qw*cx+qy*cz-qz*cy+tx,yy=y+qw*cy+qz*cx-qx*cz+ty,zz=z+qw*cz+qx*cy-qy*cx+tz,blendDQ=mix(.82,.42,s.shoulderCorrect[i]);px=mix(px,xx,blendDQ);py=mix(py,yy,blendDQ);pz=mix(pz,zz,blendDQ)}
 let carry=mf[mk+10],girdle=trans.shoulderLift[side].girdle;px+=girdle.x*carry*.12;py+=girdle.y*carry*.12;pz+=girdle.z*carry*.12;let stretch=trans.shoulderLift[side].elevation/rad(180),chest=mf[mk+11];pz+=(state.activation.chest||0)*chest*.007*Math.sign(s.anatomical[a+2])*(.5+.5*cl(state.load/100));py+=chest*stretch*.007;
