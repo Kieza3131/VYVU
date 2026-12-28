@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101715"><title>VYVU — Body Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1211;--panel:#141e1b;--line:#25342e;--ink:#edf4ed;--muted:#8a9d93;--accent:#c5ed8b;--hot:#f9bf5a}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 52% 18%,#1b2c24 0,#0c1211 56%);color:var(--ink);font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input{font:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:4px}button{color:var(--ink);border:1px solid var(--line);border-radius:10px;background:#182420;padding:10px 13px;transition:background .24s,border-color .24s,color .24s,transform .24s}button:hover{border-color:#53675a}button:active{transform:scale(.97)}button[aria-pressed=true]{border-color:#73974f;background:#31452c;color:#dbf6bd}header{height:72px;padding:0 4vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#0e1714bb}header strong{font-size:25px;font-weight:850;letter-spacing:.22em;color:var(--accent)}header span{color:var(--muted);font-size:11px;letter-spacing:.08em}main{max-width:1320px;margin:auto;padding:26px 4vw 35px;display:grid;grid-template-columns:minmax(230px,290px) minmax(320px,1fr) minmax(220px,268px);gap:16px;align-items:start}.panel{border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#18231f,#121b18);padding:20px}.eyebrow{font-size:10px;color:#a3b4a5;font-weight:750;letter-spacing:.16em;text-transform:uppercase}h1{font-size:25px;letter-spacing:-.045em;margin:4px 0 8px}h2{font-size:13px;letter-spacing:.02em;margin:20px 0 8px}p{margin:0;color:var(--muted)}.group{display:flex;gap:6px;flex-wrap:wrap}.group button{flex:1;white-space:nowrap}.exercise{display:grid;gap:7px}.exercise button{text-align:left;display:flex;justify-content:space-between;align-items:center}.exercise small{color:var(--muted);font-size:10px}.stage{position:relative;min-height:620px;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;padding:0;background:radial-gradient(ellipse at center 40%,#23382b 0,#121e19 69%);isolation:isolate}.stage-top{position:absolute;left:16px;right:16px;top:16px;display:flex;justify-content:space-between;align-items:center;z-index:1;pointer-events:none}.stage-top .tag{background:#121d19bb;border:1px solid #35483e;color:#b8c9bb;border-radius:20px;padding:5px 10px;font-size:10px;font-weight:700;letter-spacing:.06em}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:5px;box-shadow:0 0 12px #c5ed8b55}.stage canvas{display:block;width:100%;height:620px;touch-action:pan-y;outline:none}.stage-bottom{display:flex;gap:7px;align-items:center;position:relative;border-top:1px solid var(--line);padding:12px 15px;background:#111a17e0}.stage-bottom button{min-width:80px}.stage-bottom input{flex:1;min-width:50px}input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}.range-row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12px}.range-row output{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:650}.stat{border-top:1px solid var(--line);padding-top:13px;margin-top:14px}.metric{display:flex;justify-content:space-between;align-items:center;gap:6px}.metric b{font-weight:650;letter-spacing:-.03em}.bar{height:5px;background:#29382f;border-radius:4px;margin:8px 0 11px;overflow:hidden}.bar div{height:100%;background:linear-gradient(90deg,#537d62,var(--accent));border-radius:4px;transition:width .12s}.region-name{font-size:23px;font-weight:700;letter-spacing:-.04em;line-height:1.15;margin:7px 0}.legend{height:7px;border-radius:4px;background:linear-gradient(90deg,#204d89,#2ec7bd,#e9e777,#fc9b45,#f04d55);margin:10px 0 6px;opacity:.25;transition:opacity .35s}.legend.on{opacity:1}.legend-labels{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}.note{font-size:11px;line-height:1.55;color:#9dae9e;margin-top:14px}.footer{color:var(--muted);font-size:10px;text-align:center;padding:0 15px 25px}#phase{min-width:53px;text-align:right;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}#phaseLabel{text-transform:uppercase;letter-spacing:.1em}
+@media(max-width:930px){main{grid-template-columns:220px minmax(300px,1fr)}.details{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}.details .stat{margin:0}.details .note{grid-column:1/-1}}@media(max-width:600px){header{height:57px}main{display:flex;flex-direction:column;padding:12px;gap:12px}.controls,.stage,.details{width:100%}.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px;order:2}.controls .intro{grid-column:1/-1}.controls h2{margin:0 0 7px}.controls .exercise-wrap{grid-column:1/-1}.exercise{grid-template-columns:1fr 1fr}.exercise button{font-size:12px;padding:9px}.stage{order:1;min-height:0}.stage canvas{height: min(115vw,540px)}.details{order:3;display:block;padding:16px}.details .stat{margin-top:14px}.stage-top{top:10px;left:10px;right:10px}.stage-bottom{padding:9px}.stage-bottom button{min-width:65px;padding:7px;font-size:12px}.note{font-size:11px}}
+@media(prefers-reduced-motion:reduce){button,.legend,.bar div{transition:none}}
+</style></head>
+<body><header><strong>VYVU</strong><span>BODY LAB · v0.01</span></header>
+<main>
+<section class="panel controls" aria-label="Body controls">
+<div class="intro"><div class="eyebrow">Body lab</div><h1>Explore movement.</h1><p>One body. Every movement.</p></div>
+<div><h2>Body model</h2><div class="group" id="model"><button type="button" aria-pressed="true" data-model="male">Male</button><button type="button" aria-pressed="false" data-model="female">Female</button></div></div>
+<div><h2>View</h2><div class="group" id="view"><button type="button" aria-pressed="true" data-view="normal">Normal</button><button type="button" aria-pressed="false" data-view="heat">Activation</button></div></div>
+<div class="exercise-wrap"><h2>Movement</h2><div class="exercise" id="exercises"><button aria-pressed="true" data-ex="rest">Rest <small>Neutral</small></button><button aria-pressed="false" data-ex="curl">Bicep curl <small>Flexion</small></button><button aria-pressed="false" data-ex="raise">Lateral raise <small>Abduction</small></button><button aria-pressed="false" data-ex="press">Overhead press <small>Extension</small></button><button aria-pressed="false" data-ex="squat">Squat <small>Frontal demo</small></button></div></div>
+<div><h2>Visual morphology</h2><div class="range-row"><label for="muscle">Muscle contour</label><output id="muscleOut">50</output></div><input id="muscle" type="range" min="0" max="100" value="50"><div class="range-row"><label for="fat">Soft tissue contour</label><output id="fatOut">30</output></div><input id="fat" type="range" min="0" max="100" value="30"><div class="range-row"><label for="pump">Pump effect</label><output id="pumpOut">25</output></div><input id="pump" type="range" min="0" max="100" value="25"></div>
+<div class="note">Morphology values are illustration controls, not body-fat percentages or predicted physiological measurements.</div>
+</section>
+<section class="panel stage" aria-label="Interactive body view">
+<div class="stage-top"><span class="tag"><span class="dot"></span><span id="movementName">NEUTRAL</span></span><span class="tag" id="orientation">FRONT</span></div>
+<canvas id="body" aria-label="Interactive two-dimensional articulated anatomical illustration. Tap a muscle or choose a muscle from the details panel."></canvas>
+<div class="stage-bottom"><button id="play" aria-pressed="true">Pause</button><input aria-label="Exercise phase" id="scrub" type="range" min="0" max="1000" value="0"><span id="phase">0%</span></div>
+</section>
+<aside class="panel details" aria-label="Muscle information">
+<div><div class="eyebrow">Region inspector</div><div id="regionName" class="region-name">Biceps</div><p id="regionDesc">Flex the elbow and assist forearm supination.</p><h2>Inspect muscle</h2><select id="regionPicker" style="width:100%;padding:9px 10px;border-radius:10px;color:var(--ink);background:#182420;border:1px solid var(--line)"></select></div>
+<div class="stat"><div class="metric"><span>Illustrative activation</span><b id="activationNum">0%</b></div><div class="bar"><div id="activationBar"></div></div><div class="metric"><span>Visual pump</span><b id="pumpNum">0%</b></div><div class="bar"><div id="pumpBar"></div></div><div class="metric"><span>Movement phase</span><b id="phaseLabel">REST</b></div></div>
+<div class="stat"><div class="eyebrow">Activation scale</div><div id="legend" class="legend"></div><div class="legend-labels"><span>Rest</span><span>High</span></div><p class="note">Thermal-style colours represent illustrative relative recruitment, not heat measured by a camera or calibrated muscle activity.</p></div>
+<div class="note">Prototype anatomy and motion are stylised; not a diagnostic or exercise-form assessment.</div>
+</aside>
+</main><div class="footer">VYVU BODY LAB — Visual engineering prototype · No personal health data stored</div>
+<script>
+(()=>{'use strict';
+const canvas=document.querySelector('#body'),ctx=canvas.getContext('2d'),$=s=>document.querySelector(s),clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,rad=d=>d*Math.PI/180;
+const regions={deltoids:['Deltoids','Assist raising and rotating the upper arm.'],pectoral:['Pectorals','Assist bringing the upper arm across the chest.'],biceps:['Biceps','Flex the elbow and assist forearm supination.'],triceps:['Triceps','Extend the elbow.'],forearms:['Forearms','Support wrist motion and grip.'],abdominals:['Abdominals','Support trunk stability and flexion.'],obliques:['Obliques','Assist trunk rotation and stability.'],quadriceps:['Quadriceps','Extend the knee.'],adductors:['Adductors','Bring the thigh toward the midline.'],calves:['Calves','Assist ankle plantar flexion.'],hips:['Hip region','Supports pelvic and hip motion.']};
+let selected='biceps',exercise='rest',targetModel=0,targetHeat=0,model=0,heat=0,muscle=.5,fat=.3,pumpControl=.25,play=true,phase=0,now=performance.now(),hits=[],screenScale=1,screenX=0,screenY=0,activation={},pumps={},pose={s:8,e:6,hip:0,knee:0,drop:0},canvasW=0,canvasH=0;
+const picker=$('#regionPicker');Object.entries(regions).forEach(([k,[n]])=>{let o=document.createElement('option');o.value=k;o.textContent=n;picker.appendChild(o)});picker.value=selected;
+const selectRegion=k=>{if(!regions[k])return;selected=k;picker.value=k;$('#regionName').textContent=regions[k][0];$('#regionDesc').textContent=regions[k][1]};picker.addEventListener('change',e=>selectRegion(e.target.value));
+function setGroup(selector,dataKey,value){document.querySelectorAll(selector+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset[dataKey]===value?'true':'false'))}
+$('#model').addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;targetModel=b.dataset.model==='female'?1:0;setGroup('#model','model',b.dataset.model)});
+$('#view').addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;targetHeat=b.dataset.view==='heat'?1:0;setGroup('#view','view',b.dataset.view);$('#legend').classList.toggle('on',!!targetHeat)});
+const names={rest:'NEUTRAL',curl:'BICEP CURL',raise:'LATERAL RAISE',press:'OVERHEAD PRESS',squat:'SQUAT'};
+$('#exercises').addEventListener('click',e=>{let b=e.target.closest('button');if(!b)return;exercise=b.dataset.ex;setGroup('#exercises','ex',exercise);$('#movementName').textContent=names[exercise];phase=0;play=true;syncPlay()});
+function syncPlay(){$('#play').textContent=play?'Pause':'Play';$('#play').setAttribute('aria-pressed',String(play))}
+$('#play').onclick=()=>{play=!play;syncPlay()};$('#scrub').oninput=e=>{phase=Number(e.target.value)/1000*2*Math.PI;play=false;syncPlay()};
+function sliders(){['muscle','fat','pump'].forEach(k=>{$('#'+k+'Out').value=$('#'+k).value})}
+for(const k of ['muscle','fat','pump'])$('#'+k).addEventListener('input',sliders);
+function colorMix(a,b,t){return 'rgb('+a.map((x,i)=>Math.round(lerp(x,b[i],t))).join(',')+')'}
+function heatRGB(a){const stops=[[31,64,109],[34,163,172],[200,212,103],[255,150,58],[244,66,75]],v=clamp(a)*4,i=Math.min(3,Math.floor(v));return stops[i].map((x,j)=>lerp(x,stops[i+1][j],v-i))}
+const normalBase=[127,147,139],normalDark=[66,85,80];
+function regionPaint(key,shade=1){let a=activation[key]||.04,h=heatRGB(a);let base=normalBase.map(x=>x*shade);return colorMix(base,h,heat)}
+function shape(d,fill,stroke='#30413b',width=1.0,key=null){let p=new Path2D(d);ctx.fillStyle=fill;ctx.fill(p);if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke(p)}if(key){hits.push({key,p,m:ctx.getTransform()});if(key===selected){ctx.save();ctx.strokeStyle='rgba(211,249,151,.9)';ctx.lineWidth=1.35;ctx.stroke(p);ctx.restore()}}return p}
+function region(d,key,shade=1){return shape(d,regionPaint(key,shade),colorMix([45,66,60],[26,42,55],heat),.9,key)}
+function line(d,color='rgba(210,230,218,.24)',width=1){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke(new Path2D(d))}
+function ellipse(x,y,rx,ry,fill,stroke=null){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}}
+function limbLen(a,b,t){return lerp(a,b,t)}
+function arm(side,sx,sy){ctx.save();ctx.translate(sx,sy);ctx.scale(side,1);ctx.rotate(-rad(pose.s));let w=17+muscle*10+fat*4-model*3,upper=89,lower=77;let p=(pumps.biceps||0)*pumpControl*4;shape('M -'+(w*.82)+' 0 Q '+w+' -14 '+(w+4)+' 15 Q '+(w+2)+' 42 11 '+upper+' Q 0 '+(upper+8)+' -11 '+upper+' Q -'+w+' 43 -'+(w*.82)+' 0 Z','#536b61','#34473d',1.5);
+region('M -'+(w*.75)+' 2 Q -'+(w*.1)+' -13 '+(w*.76)+' 0 Q '+(w+7)+' 11 '+(w*.65)+' 24 Q 5 37 -8 30 Q -'+(w*.84)+' 20 -'+(w*.75)+' 2 Z','deltoids',1.13);
+region('M -8 29 Q '+(w+p)+' 33 '+(w+p-2)+' 58 Q 10 76 4 83 Q -6 78 -9 62 Q -12 43 -8 29 Z','biceps',1.03);
+region('M -'+(w*.81)+' 27 Q -'+(w+2)+' 55 -10 80 Q -5 72 -8 54 Q -7 39 -'+(w*.81)+' 27 Z','triceps',.82);
+line('M 2 35 Q 8 55 4 73');
+ctx.translate(0,upper);ctx.rotate(rad(pose.e));ellipse(0,0,12,10,'#657a70','#34473d');let f=w*.66;
+shape('M -12 -3 Q '+(f+4)+' -5 '+f+' 18 L 8 '+lower+' Q 0 '+(lower+4)+' -8 '+lower+' L -'+f+' 18 Q -'+(f+2)+' 5 -12 -3 Z','#60766b','#34473d',1.5);
+region('M -9 4 Q '+(f+2)+' 12 '+(f-1)+' 28 L 5 69 L -4 69 Q -'+(f+5)+' 23 -9 4 Z','forearms',1.04);
+line('M -3 11 Q 4 30 2 65');ctx.translate(0,lower);
+shape('M -8 -4 Q -12 4 -10 16 L -8 27 Q -5 31 -2 27 L 0 30 Q 4 32 6 27 L 8 28 Q 12 24 12 17 L 12 7 Q 9 0 8 -4 Z','#7b9187','#354a40',1);
+line('M -5 12 L -5 25 M 0 12 L 0 27 M 5 12 L 5 25','rgba(32,54,43,.48)',.8);ctx.restore()}
+function leg(side,hx,hy){ctx.save();ctx.translate(hx,hy);ctx.scale(side,1);ctx.rotate(-rad(pose.hip));let w=23+muscle*9+fat*6+model*2+(pumps.quadriceps||0)*pumpControl*3,top=112,bot=105;
+shape('M -'+w+' -6 Q '+w+' -12 '+(w+3)+' 18 Q '+(w+4)+' 57 14 '+top+' Q 0 '+(top+8)+' -14 '+top+' Q -'+w+' 66 -'+w+' -6 Z','#566e62','#31473d',1.5);
+region('M 0 1 Q '+(w+4)+' 8 '+(w+2)+' 39 Q '+(w-1)+' 77 9 100 Q -1 100 -4 72 Q -5 28 0 1 Z','quadriceps',1.05);
+region('M -'+(w-3)+' 1 Q -'+(w+1)+' 28 -'+(w-5)+' 57 Q -12 94 -8 104 Q 1 99 1 76 Q -2 37 -4 8 Z','adductors',.88);line('M 9 15 Q 18 47 9 88','rgba(215,231,220,.23)');
+ctx.translate(0,top);ctx.rotate(rad(pose.knee));ellipse(0,0,15,12,'#789087','#344d3e');
+shape('M -13 0 Q '+(w*.74)+' -2 '+(w*.85)+' 22 Q '+(w*.76)+' 51 9 '+bot+' L -9 '+bot+' Q -'+(w*.92)+' 51 -'+(w*.75)+' 20 Z','#526e62','#32473d',1.5);
+region('M -11 3 Q '+(w*.8)+' 8 '+(w*.64)+' 31 Q '+(w*.45)+' 67 6 94 L -5 91 Q -'+(w*.95)+' 34 -11 3 Z','calves',.94);line('M 3 6 Q -4 34 1 93');
+ctx.translate(0,bot);shape('M -9 -5 L 9 -6 Q 13 4 19 11 Q 23 17 19 21 Q 8 25 -11 20 Q -17 17 -14 9 Z','#7c9386','#34473d',1.3);line('M -4 16 Q 6 19 15 16');ctx.restore()}
+function torso(x,y){ctx.save();ctx.translate(x,y);let sh=61+muscle*12+fat*8-model*11,wa=35+muscle*3+fat*16-model*2,h=47+fat*12+model*10,neck=15+muscle*4-model*2;
+shape('M -'+neck+' -26 Q -'+neck+' -6 -'+sh+' 2 Q -'+(sh+7)+' 15 -'+(sh-5)+' 45 Q -'+wa+' 90 -'+wa+' 122 Q -'+h+' 150 -'+h+' 175 Q -20 198 0 186 Q 20 198 '+h+' 175 Q '+h+' 150 '+wa+' 122 Q '+wa+' 90 '+(sh-5)+' 45 Q '+(sh+7)+' 15 '+sh+' 2 Q '+neck+' -6 '+neck+' -26 Z',
+colorMix([82,109,96],[31,66,99],heat),'#33473d',1.5);
+for(let side of [-1,1]){ctx.save();ctx.scale(side,1);
+let chest=sh-8,cp=1+(pumps.pectoral||0)*pumpControl*.08;
+region('M 3 8 Q '+(chest*.5)+' -2 '+chest+' 10 Q '+(chest+8)+' 26 '+(chest-1)+' '+(45*cp)+' Q '+(chest*.48)+' '+(58*cp)+' 3 44 Z','pectoral',1.12);
+line('M 5 10 Q '+(chest*.52)+' 15 '+(chest-6)+' 12');
+region('M '+(chest-6)+' 52 Q '+(wa+8)+' 61 '+(wa+1)+' 90 L '+(wa-2)+' 126 Q '+(h-9)+' 141 16 147 L 18 108 Q 24 81 '+(chest-6)+' 52 Z','obliques',.88);
+for(let i=0;i<4;i++){let ty=48+i*22,ww=lerp(19+muscle*3,13+fat*3,i/4);region('M 2 '+ty+' Q '+(ww+3)+' '+(ty-3)+' '+ww+' '+(ty+10)+' Q '+(ww-1)+' '+(ty+21)+' 3 '+(ty+20)+' Z','abdominals',1+(i%2)*.035)}
+region('M 8 139 Q '+(wa+3)+' 131 '+(h-2)+' 147 L '+h+' 164 Q '+(h-9)+' 181 17 187 L 2 176 Z','hips',.88);
+ctx.restore()}
+line('M 0 1 L 0 142','rgba(31,51,42,.6)',1.6);
+ctx.restore();return {sh,h}}
+function drawHead(x,y){ctx.save();ctx.translate(x,y);let neck=15+muscle*4-model*2;shape('M -'+neck+' 20 L -'+neck+' 54 Q 0 66 '+neck+' 54 L '+neck+' 20 Z','#718a7e','#34473d');let rx=25-model*1.5,ry=31+model;shape('M 0 -'+ry+' C '+(rx+2)+' -'+ry+' '+(rx+4)+' -7 '+rx+' 10 Q '+(rx-2)+' 28 0 36 Q -'+(rx-2)+' 28 -'+rx+' 10 C -'+(rx+4)+' -7 -'+(rx+2)+' -'+ry+' 0 -'+ry+' Z',colorMix([148,167,154],[45,84,122],heat),'#3a5146',1.4);line('M -14 -22 Q -22 -11 -20 3','rgba(230,243,226,.20)',1.3);ctx.restore()}
+function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(r.width*d)||canvas.height!==Math.round(r.height*d)){canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d)}canvasW=canvas.width;canvasH=canvas.height;screenScale=Math.min(canvasW/460,canvasH/620)*.94;screenX=canvasW/2;screenY=(canvasH-620*screenScale)/2}
+window.addEventListener('resize',resize);new ResizeObserver(resize).observe(canvas);resize();
+function draw(){ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvasW,canvasH);ctx.translate(screenX,screenY);ctx.scale(screenScale,screenScale);hits=[];
+ctx.save();ctx.strokeStyle='#36534455';ctx.lineWidth=1;ctx.setLineDash([3,7]);for(let y=80;y<=550;y+=47){ctx.beginPath();ctx.moveTo(-196,y);ctx.lineTo(196,y);ctx.stroke()}ctx.beginPath();ctx.moveTo(0,35);ctx.lineTo(0,575);ctx.stroke();ctx.restore();
+ellipse(0,568,105,12,'rgba(0,0,0,.25)');let ty=110+pose.drop,sh=61+muscle*12+fat*8-model*11,h=47+fat*12+model*10;
+leg(-1,-h*.57,ty+172);leg(1,h*.57,ty+172);arm(-1,-sh,ty+11);arm(1,sh,ty+11);torso(0,ty);drawHead(0,ty-46);
+ctx.setTransform(1,0,0,1,0,0)}
+function states(){const u=(1-Math.cos(phase))/2;let a={deltoids:.04,pectoral:.04,biceps:.04,triceps:.04,forearms:.04,abdominals:.05,obliques:.04,quadriceps:.04,adductors:.04,calves:.04,hips:.04};let p={s:8,e:6,hip:0,knee:0,drop:0};
+if(exercise==='curl'){p={...p,s:8+4*u,e:10+125*u};a.biceps=.25+.73*u;a.forearms=.18+.42*u;a.deltoids=.14;a.abdominals=.13}
+if(exercise==='raise'){p={...p,s:8+78*u,e:9};a.deltoids=.22+.76*u;a.pectoral=.12+.26*u;a.forearms=.14;a.abdominals=.19}
+if(exercise==='press'){p={...p,s:70+100*u,e:-65+65*u};a.deltoids=.34+.60*u;a.triceps=.23+.65*u;a.abdominals=.2;a.pectoral=.22}
+if(exercise==='squat'){p={...p,s:12+28*u,e:25+35*u,hip:18*u,knee:-34*u,drop:34*u};a.quadriceps=.26+.72*u;a.hips=.23+.65*u;a.adductors=.18+.51*u;a.calves=.12+.32*u;a.abdominals=.18+.22*u}
+return {a,p,u}}
+function tick(t){const dt=clamp((t-now)/1000,0,.045);now=t;if(play&&exercise!=='rest')phase=(phase+dt*1.7)%(2*Math.PI);if(exercise==='rest')phase=0;let {a,p,u}=states(),ease=1-Math.exp(-dt*9);for(const k in p)pose[k]=lerp(pose[k],p[k],ease);for(let k in a){activation[k]=lerp(activation[k]??.04,a[k],ease);pumps[k]=lerp(pumps[k]??0,exercise==='rest'?0:Math.max(0,activation[k]-.08),1-Math.exp(-dt*.45))}
+model=lerp(model,targetModel,ease);heat=lerp(heat,targetHeat,ease);muscle=lerp(muscle,+$('#muscle').value/100,ease);fat=lerp(fat,+$('#fat').value/100,ease);pumpControl=lerp(pumpControl,+$('#pump').value/100,ease);draw();
+let aa=Math.round((activation[selected]||0)*100),pp=Math.round((pumps[selected]||0)*pumpControl*100);$('#activationNum').textContent=aa+'%';$('#pumpNum').textContent=pp+'%';$('#activationBar').style.width=aa+'%';$('#pumpBar').style.width=pp+'%';$('#phaseLabel').textContent=exercise==='rest'?'REST':phase<Math.PI?'LIFT':'RETURN';if(play){$('#scrub').value=phase/(2*Math.PI)*1000}$('#phase').textContent=Math.round(phase/(2*Math.PI)*100)+'%';requestAnimationFrame(tick)}
+canvas.addEventListener('pointerup',e=>{let b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)*canvas.width/b.width,y=(e.clientY-b.top)*canvas.height/b.height;for(let i=hits.length-1;i>=0;i--){let h=hits[i];ctx.save();ctx.setTransform(h.m);let yes=ctx.isPointInPath(h.p,x,y);ctx.restore();if(yes){selectRegion(h.key);break}}});
+selectRegion('biceps');requestAnimationFrame(tick);
+})();
+</script></body></html>
